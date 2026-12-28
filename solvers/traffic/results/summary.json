@@ -1,0 +1,276 @@
+{
+  "problem": "tap",
+  "ours": "tap",
+  "comparisons": [
+    {
+      "split": "heldout",
+      "baseline": "tap-b",
+      "instances_compared": 3,
+      "instances_in_split": 3,
+      "ours": {
+        "solved": 3,
+        "mean_time_s": 1.5078676651069909
+      },
+      "baseline_stats": {
+        "solved": 3,
+        "mean_time_s": 118.07103231391879
+      },
+      "speedup": 78.30331205195056
+    },
+    {
+      "split": "heldout",
+      "baseline": "tap-b-pool",
+      "instances_compared": 3,
+      "instances_in_split": 3,
+      "ours": {
+        "solved": 3,
+        "mean_time_s": 1.5078676651069909
+      },
+      "baseline_stats": {
+        "solved": 3,
+        "mean_time_s": 107.6864665744731
+      },
+      "speedup": 71.41639088522547
+    },
+    {
+      "split": "heldout",
+      "baseline": "opentnm-greedy-ipow",
+      "instances_compared": 3,
+      "instances_in_split": 3,
+      "ours": {
+        "solved": 3,
+        "mean_time_s": 1.5078676651069909
+      },
+      "baseline_stats": {
+        "solved": 3,
+        "mean_time_s": 162.5886518570601
+      },
+      "speedup": 107.82687076556127
+    },
+    {
+      "split": "heldout",
+      "baseline": "opentnm-itapas",
+      "instances_compared": 3,
+      "instances_in_split": 3,
+      "ours": {
+        "solved": 3,
+        "mean_time_s": 1.5078676651069909
+      },
+      "baseline_stats": {
+        "solved": 2,
+        "mean_time_s": 146.13295251450225
+      },
+      "speedup": 96.91364560439285
+    },
+    {
+      "split": "heldout",
+      "baseline": "opentnm-igp-ipow",
+      "instances_compared": 3,
+      "instances_in_split": 3,
+      "ours": {
+        "solved": 3,
+        "mean_time_s": 1.5078676651069909
+      },
+      "baseline_stats": {
+        "solved": 3,
+        "mean_time_s": 107.1652832169839
+      },
+      "speedup": 71.07074824724752
+    },
+    {
+      "split": "heldout",
+      "baseline": "task-tapas",
+      "instances_compared": 3,
+      "instances_in_split": 3,
+      "ours": {
+        "solved": 3,
+        "mean_time_s": 1.5078676651069909
+      },
+      "baseline_stats": {
+        "solved": 1,
+        "mean_time_s": 272.7166520345905
+      },
+      "speedup": 180.86245785716204
+    },
+    {
+      "split": "heldout",
+      "baseline": "task-bstep",
+      "instances_compared": 3,
+      "instances_in_split": 3,
+      "ours": {
+        "solved": 3,
+        "mean_time_s": 1.5078676651069909
+      },
+      "baseline_stats": {
+        "solved": 1,
+        "mean_time_s": 324.2195143083932
+      },
+      "speedup": 215.01854692625705
+    },
+    {
+      "split": "heldout",
+      "baseline": "bfw-task",
+      "instances_compared": 3,
+      "instances_in_split": 3,
+      "ours": {
+        "solved": 3,
+        "mean_time_s": 1.5078676651069909
+      },
+      "baseline_stats": {
+        "solved": 1,
+        "mean_time_s": 506.43566036414575
+      },
+      "speedup": 335.8621396846596
+    },
+    {
+      "split": "heldout",
+      "baseline": "bfw-tapb",
+      "instances_compared": 3,
+      "instances_in_split": 3,
+      "ours": {
+        "solved": 3,
+        "mean_time_s": 1.5078676651069909
+      },
+      "baseline_stats": {
+        "solved": 0,
+        "mean_time_s": 900.0000000000001
+      },
+      "speedup": 596.8693545372502
+    },
+    {
+      "split": "dev",
+      "baseline": "tap-b",
+      "instances_compared": 6,
+      "instances_in_split": 6,
+      "ours": {
+        "solved": 6,
+        "mean_time_s": 0.02110524327218206
+      },
+      "baseline_stats": {
+        "solved": 6,
+        "mean_time_s": 0.27411614112042576
+      },
+      "speedup": 12.988058824307739
+    },
+    {
+      "split": "dev",
+      "baseline": "tap-b-pool",
+      "instances_compared": 6,
+      "instances_in_split": 6,
+      "ours": {
+        "solved": 6,
+        "mean_time_s": 0.02110524327218206
+      },
+      "baseline_stats": {
+        "solved": 6,
+        "mean_time_s": 0.32241049666738786
+      },
+      "speedup": 15.27632221573791
+    },
+    {
+      "split": "dev",
+      "baseline": "opentnm-greedy-ipow",
+      "instances_compared": 6,
+      "instances_in_split": 6,
+      "ours": {
+        "solved": 6,
+        "mean_time_s": 0.02110524327218206
+      },
+      "baseline_stats": {
+        "solved": 5,
+        "mean_time_s": 0.49925596860167687
+      },
+      "speedup": 23.65554199793211
+    },
+    {
+      "split": "dev",
+      "baseline": "opentnm-itapas",
+      "instances_compared": 6,
+      "instances_in_split": 6,
+      "ours": {
+        "solved": 6,
+        "mean_time_s": 0.02110524327218206
+      },
+      "baseline_stats": {
+        "solved": 6,
+        "mean_time_s": 0.48763093007831076
+      },
+      "speedup": 23.104729179835456
+    },
+    {
+      "split": "dev",
+      "baseline": "opentnm-igp-ipow",
+      "instances_compared": 6,
+      "instances_in_split": 6,
+      "ours": {
+        "solved": 6,
+        "mean_time_s": 0.02110524327218206
+      },
+      "baseline_stats": {
+        "solved": 6,
+        "mean_time_s": 0.3268448227962072
+      },
+      "speedup": 15.48642764175136
+    },
+    {
+      "split": "dev",
+      "baseline": "task-tapas",
+      "instances_compared": 6,
+      "instances_in_split": 6,
+      "ours": {
+        "solved": 6,
+        "mean_time_s": 0.02110524327218206
+      },
+      "baseline_stats": {
+        "solved": 5,
+        "mean_time_s": 0.7916727221406767
+      },
+      "speedup": 37.51071295084987
+    },
+    {
+      "split": "dev",
+      "baseline": "task-bstep",
+      "instances_compared": 6,
+      "instances_in_split": 6,
+      "ours": {
+        "solved": 6,
+        "mean_time_s": 0.02110524327218206
+      },
+      "baseline_stats": {
+        "solved": 5,
+        "mean_time_s": 1.254230175730033
+      },
+      "speedup": 59.42742092829516
+    },
+    {
+      "split": "dev",
+      "baseline": "bfw-task",
+      "instances_compared": 6,
+      "instances_in_split": 6,
+      "ours": {
+        "solved": 6,
+        "mean_time_s": 0.02110524327218206
+      },
+      "baseline_stats": {
+        "solved": 5,
+        "mean_time_s": 2.976522136000482
+      },
+      "speedup": 141.03235379066734
+    },
+    {
+      "split": "dev",
+      "baseline": "bfw-tapb",
+      "instances_compared": 6,
+      "instances_in_split": 6,
+      "ours": {
+        "solved": 6,
+        "mean_time_s": 0.02110524327218206
+      },
+      "baseline_stats": {
+        "solved": 3,
+        "mean_time_s": 23.954527489636206
+      },
+      "speedup": 1135.003618802616
+    }
+  ]
+}

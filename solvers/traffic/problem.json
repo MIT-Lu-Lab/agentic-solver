@@ -1,0 +1,103 @@
+{
+  "problem": "tap",
+  "claim": "On the three held-out TNTP networks (Philadelphia, Berlin-Center, Sydney) tap reaches a relative gap of 1e-6 with 1 thread 71 times faster (geometric mean) than the best baseline, improved gradient projection of open-TNM, and at least 28 times faster than the fastest baseline on each network.",
+  "objective_sense": "min",
+  "success_criterion": "The checker accepts the exported flows: demand is carried, flows are nonnegative, no path passes through a centroid, and the relative gap RG recomputed at these flows is at most 1e-6.",
+  "feas_tol": 1e-09,
+  "gap_tol": 1e-06,
+  "obj_tol": 1e-05,
+  "residual_definition": "primal_res = sum over origins and nodes of |flow balance violation| divided by the total demand. dual_res is not used. gap = RG = (TSTT - SPTT) / TSTT, with TSTT the total cost of the link flows and SPTT the cost of shortest paths for all demand at the same link costs. The objective is the Beckmann function. TSTT - SPTT bounds the distance to the optimal objective.",
+  "timing_definition": "Wall time from the end of file parsing until the target gap is reached, with all preprocessing. Export of flows is excluded. Gap evaluations are included for our solver and excluded for the baselines, which favors them.",
+  "solvers": [
+    {
+      "name": "tap",
+      "version": "0.1",
+      "role": "ours",
+      "type": "specialized",
+      "guarantee": "global",
+      "device": "cpu",
+      "settings": "-O3 -march=native; defaults of src/solver.hpp for all networks, only --rg, --threads and the cost factors are given"
+    },
+    {
+      "name": "tap-b",
+      "version": "040135a",
+      "role": "baseline",
+      "type": "specialized",
+      "guarantee": "global",
+      "device": "cpu",
+      "settings": "Algorithm B, serial build, -O3 -march=native (faster than the authors' -O2), authors' default parameters"
+    },
+    {
+      "name": "tap-b-pool",
+      "version": "757ed5e",
+      "role": "baseline",
+      "type": "specialized",
+      "guarantee": "global",
+      "device": "cpu",
+      "settings": "Algorithm B, thread pool branch, serial build, -O3 -march=native, authors' default parameters"
+    },
+    {
+      "name": "opentnm-greedy-ipow",
+      "version": "a1d4be7",
+      "role": "baseline",
+      "type": "specialized",
+      "guarantee": "global",
+      "device": "cpu",
+      "settings": "Greedy path-based, -O3 -march=native, parameters of the authors' driver, integer powers by multiplication (faster than the original)"
+    },
+    {
+      "name": "opentnm-itapas",
+      "version": "a1d4be7",
+      "role": "baseline",
+      "type": "specialized",
+      "guarantee": "global",
+      "device": "cpu",
+      "settings": "iTAPAS, -O3 -march=native, parameters of the authors' driver"
+    },
+    {
+      "name": "opentnm-igp-ipow",
+      "version": "a1d4be7",
+      "role": "baseline",
+      "type": "specialized",
+      "guarantee": "global",
+      "device": "cpu",
+      "settings": "Improved gradient projection (CBCP), -O3 -march=native, parameters of the authors' driver, integer powers by multiplication"
+    },
+    {
+      "name": "task-tapas",
+      "version": "f739cc3",
+      "role": "baseline",
+      "type": "specialized",
+      "guarantee": "global",
+      "device": "cpu",
+      "settings": "TAPAS of TAsK, -O3, parameters of the authors' example files"
+    },
+    {
+      "name": "task-bstep",
+      "version": "f739cc3",
+      "role": "baseline",
+      "type": "specialized",
+      "guarantee": "global",
+      "device": "cpu",
+      "settings": "Algorithm B of TAsK, -O3, parameters of the authors' example files, zero-flow tolerance 1e-10"
+    },
+    {
+      "name": "bfw-task",
+      "version": "f739cc3",
+      "role": "baseline",
+      "type": "specialized",
+      "guarantee": "global",
+      "device": "cpu",
+      "settings": "Bi-conjugate Frank-Wolfe of TAsK, -O3"
+    },
+    {
+      "name": "bfw-tapb",
+      "version": "040135a",
+      "role": "baseline",
+      "type": "specialized",
+      "guarantee": "global",
+      "device": "cpu",
+      "settings": "Bi-conjugate Frank-Wolfe of tap-b, -O3 -march=native"
+    }
+  ]
+}

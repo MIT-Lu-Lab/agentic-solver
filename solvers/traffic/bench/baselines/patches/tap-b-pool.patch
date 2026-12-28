@@ -1,0 +1,148 @@
+--- a/src/bush.c
++++ b/src/bush.c
+@@ -6,6 +6,7 @@
+  * bushes.
+  */
+ #include "bush.h"
++#include "bench.h"
+ #include <time.h>
+ 
+ #if PARALLELISM
+@@ -44,6 +45,35 @@
+ threadpool thpool;
+ #endif
+ 
++/* Benchmark export: origin flows (checker kind 1), artificial arcs excluded. */
++static void benchDump(network_type *network, bushes_type *bushes, double gap,
++                      int iteration) {
++    int r, ij, n, numReal = 0;
++    for (ij = 0; ij < network->numArcs; ij++)
++        if (network->arcs[ij].capacity != ARTIFICIAL) numReal++;
++    FILE *f = bench_dump_open(gap, iteration, 1, numReal);
++    if (f != NULL) {
++        declareVector(int, link, network->numArcs);
++        declareVector(double, x, network->numArcs);
++        for (r = 0; r < network->batchSize; r++) {
++            calculateBushFlows(r, network, bushes);
++            for (n = 0, ij = 0; ij < numReal; ij++) {
++                if (bushes->flow[ij] == 0) continue;
++                link[n] = ij;
++                x[n++] = bushes->flow[ij];
++            }
++            if (n == 0) continue;
++            int head[2] = {r + 1, n};
++            fwrite(head, sizeof(int), 2, f);
++            fwrite(link, sizeof(int), n, f);
++            fwrite(x, sizeof(double), n, f);
++        }
++        deleteVector(link);
++        deleteVector(x);
++    }
++    bench_dump_close(f);
++}
++
+ /*
+  * AlgorithmB -- master function controlling overall flow of the algorithm.
+  * Arguments are pointers to a network, and to a struct of algorithm
+@@ -77,7 +107,8 @@
+     parameters->innerIterations = 1;
+     while (elapsedTime < parameters->maxTime
+              && iteration < parameters->maxIterations
+-             && (iteration == 0 || gap > parameters->convergenceGap)) {
++             && (iteration == 0 || gap > parameters->convergenceGap)
++             && !bench_timeout()) {
+         iteration++;
+         gap = 0; /* Will accumulate total gap across batches for averaging */
+         clock_gettime(CLOCK_MONOTONIC_RAW, &tick);
+@@ -93,7 +124,9 @@
+             clock_gettime(CLOCK_MONOTONIC_RAW, &tock);
+             elapsedTime += (double)((1000000000 * (tock.tv_sec - tick.tv_sec) + tock.tv_nsec - tick.tv_nsec)) * 1.0/1000000000; /* Exclude gap calculations from run time */
+             stopTime = clock();
++            bench_gap_begin();
+             batchGap = bushRelativeGap(network, bushes, parameters);
++            bench_gap_end();
+             gap += batchGap;
+             if (parameters->includeGapTime == FALSE) stopTime = clock(); 
+             if (parameters->calculateBeckmann == TRUE) {
+@@ -112,6 +145,7 @@
+         }
+         /* Report information from the entire iteration (all batches) */
+         gap /= network->numBatches;
++        if (bench_reached(gap)) benchDump(network, bushes, gap, iteration);
+         displayMessage(LOW_NOTIFICATIONS, "Iteration %d:%s gap %.15f, "
+                        "%stime %.3f, %d shifts\n",
+                         iteration, 
+@@ -125,6 +159,7 @@
+ 
+     } 
+ 
++    bench_final(gap, iteration, gap <= parameters->convergenceGap ? "reached" : "time_limit");
+     /* Clean up */
+     deleteBushes(network, bushes);
+ 
+--- a/src/fileio.c
++++ b/src/fileio.c
+@@ -1,4 +1,5 @@
+ #include "fileio.h"
++#include "bench.h"
+ 
+ ///////////////////////////
+ // Reading network files //
+@@ -665,6 +666,7 @@
+     fclose(linkFile);
+     displayMessage(LOW_NOTIFICATIONS, "File read and memory allocated.\n");
+ 
++    bench_start();
+     finalizeNetwork(network);
+     displayMessage(FULL_NOTIFICATIONS, "Forward and reverse star lists "
+             "generated.\n");
+--- a/src/main.c
++++ b/src/main.c
+@@ -1,4 +1,5 @@
+ #include "main.h"
++#include "bench.h"
+ #ifdef _WIN32
+ #include <windows.h>
+ #elif MACOS
+@@ -89,13 +90,17 @@
+     readOBANetwork(network, argv[1], argv + 2, argc - 2, &Bparameters); 
+ #endif
+ 
+-    /* Default: one batch */
+-    setBatches(network, network->numOrigins);
++    /* Default: one batch.  bench: same as setBatches without writing matrix0.bin,
++     * which is never read when there is one batch */
++    network->batchSize = network->numOrigins;
++    network->numBatches = 1;
++    network->curBatch = 0;
+     
+     displayMessage(FULL_NOTIFICATIONS, "Starting Algorithm B...\n");
+-    Bparameters.convergenceGap = 1e-14; 
+-    Bparameters.maxIterations = 200; 
+-    Bparameters.maxTime = 10000;
++    Bparameters.convergenceGap = bench_last_target();
++    Bparameters.maxIterations = INT_MAX; /* bench: was 200 */
++    Bparameters.maxTime = INFINITY; /* bench: was 10000, limit is BENCH_LIMIT */
++    Bparameters.calculateBeckmann = FALSE;
+     Bparameters.warmStart = FALSE;
+     Bparameters.gapFunction = RELATIVE_GAP_1;
+ 
+--- a/src/tap.c
++++ b/src/tap.c
+@@ -519,8 +519,16 @@
+     }
+     deleteVector(network->arcs);
+ 
++    /* bench: arc_muts was not enlarged for the artificial arcs (heap overflow and
++     * assertion failure on Anaheim); same fix as in tap-b master */
++    for (i = 0; i < network->numArcs; i++)
++        pthread_mutex_destroy(&network->arc_muts[i]);
++    deleteVector(network->arc_muts);
+     network->numArcs += newArcs;
+     network->arcs = newArcVector;
++    network->arc_muts = newVector(network->numArcs, pthread_mutex_t);
++    for (i = 0; i < network->numArcs; i++)
++        pthread_mutex_init(&network->arc_muts[i], NULL);
+ 
+    /* Regenerate forward/reverse star lists */
+     for (j = 0; j < network->numNodes; j++) {

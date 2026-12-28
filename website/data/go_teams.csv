@@ -1,0 +1,103 @@
+challenge,group,team,cases,behind,median_gap
+go1,all,Lawrence Livermore National Laboratory,340,340,0.0018756
+go1,all,Lehigh University,340,338,0.0020309
+go1,all,gravityx,340,340,0.0051528
+go1,all,Georgia Institute of Technology (Sun),340,340,0.0067812
+go1,all,BAT,340,340,0.0123021
+go1,all,Pearl Street Technologies,340,340,0.0126016
+go1,all,Mississippi State University,340,340,0.0228778
+go1,all,Northwestern University,340,340,0.0759184
+go1,all,"Global Optimal Technology, Inc.",340,340,0.1100578
+go1,all,GERSUSA,340,340,0.1867184
+go1,all,University of Colorado Boulder,340,340,0.2807003
+go1,all,ARPA-E Benchmark,340,340,0.4352514
+go1,all,Penn State,340,340,0.5142303
+go1,all,Case Western Reserve University,340,340,1.0071691
+go1,all,National Renewable Energy Laboratory,340,340,1.4931229
+go1,all,"Bigwood Systems, Inc.",340,340,1.5302304
+go1,all,Lawrence Berkeley National Laboratory,340,340,1.7438654
+go1,all,Argonne National Laboratory,340,340,3.5939735
+go1,all,The Optimization Firm,340,340,3.8020404
+go1,all,Georgia Institute of Technology (Meliopoulos),340,340,945.8289916
+go1,all,University of Nebraska Lincoln,340,340,42006.8002408
+go1,all,OKReactors,340,340,71289.8947810
+go1,all,Clemson University,340,340,75193.0946430
+go1,all,University of Texas Arlington,340,340,82976.0932372
+go1,all,University of Utah,340,340,86450.1477033
+go1,all,San Diego State University,340,340,88719.1347825
+go3,all,YongOptimization,590,585,0.0004127
+go3,all,GravityX,590,575,0.0009661
+go3,all,TIM-GO,590,588,0.0015120
+go3,all,GOT-BSI-OPF,590,590,0.0015733
+go3,all,ARPA-e Benchmark,590,590,0.0088235
+go3,all,quasiGrad,590,590,0.0310718
+go3,all,Occams razor,590,590,0.0357557
+go3,all,The Blackouts,590,590,0.0386323
+go3,all,Electric-Stampede,590,590,0.0404036
+go3,all,Artelys_Columbia,590,590,0.0459521
+go3,all,LLGoMax,590,590,0.1353573
+go3,all,Gatorgar,590,590,24.2710170
+go3,all,PACE,590,590,inf
+go3,all,PGWOpt,590,590,inf
+go3,all,Quasimodo,590,590,inf
+go3,D1,YongOptimization,250,246,0.0004044
+go3,D1,TIM-GO,250,250,0.0019828
+go3,D1,GravityX,250,249,0.0023582
+go3,D1,GOT-BSI-OPF,250,250,0.0028038
+go3,D1,Occams razor,250,250,0.0259791
+go3,D1,quasiGrad,250,250,0.0271525
+go3,D1,ARPA-e Benchmark,250,250,0.0285142
+go3,D1,The Blackouts,250,250,0.0387329
+go3,D1,Artelys_Columbia,250,250,0.0599724
+go3,D1,Electric-Stampede,250,250,0.0785915
+go3,D1,LLGoMax,250,250,0.1790642
+go3,D1,Gatorgar,250,250,33.5510446
+go3,D1,PACE,250,250,inf
+go3,D1,PGWOpt,250,250,inf
+go3,D1,Quasimodo,250,250,inf
+go3,D2,YongOptimization,168,167,0.0003771
+go3,D2,GravityX,168,156,0.0007835
+go3,D2,GOT-BSI-OPF,168,168,0.0008947
+go3,D2,TIM-GO,168,166,0.0010896
+go3,D2,ARPA-e Benchmark,168,168,0.0044218
+go3,D2,The Blackouts,168,168,0.0138470
+go3,D2,quasiGrad,168,168,0.0186083
+go3,D2,Electric-Stampede,168,168,0.0245891
+go3,D2,Artelys_Columbia,168,168,0.0389397
+go3,D2,Occams razor,168,168,0.0433471
+go3,D2,LLGoMax,168,168,0.1331348
+go3,D2,Gatorgar,168,168,17.1018029
+go3,D2,PACE,168,168,inf
+go3,D2,PGWOpt,168,168,inf
+go3,D2,Quasimodo,168,168,inf
+go3,D3,YongOptimization,172,172,0.0004737
+go3,D3,GravityX,172,170,0.0008129
+go3,D3,GOT-BSI-OPF,172,172,0.0008989
+go3,D3,TIM-GO,172,172,0.0012846
+go3,D3,ARPA-e Benchmark,172,172,0.0042332
+go3,D3,LLGoMax,172,172,0.0239680
+go3,D3,Artelys_Columbia,172,172,0.0286710
+go3,D3,Electric-Stampede,172,172,0.0293276
+go3,D3,Occams razor,172,172,0.0408940
+go3,D3,quasiGrad,172,172,0.0521452
+go3,D3,The Blackouts,172,172,0.0665103
+go3,D3,Gatorgar,172,172,17.9295656
+go3,D3,PACE,172,172,inf
+go3,D3,PGWOpt,172,172,inf
+go3,D3,Quasimodo,172,172,inf
+go2,all,GravityX,84,79,0.0007858
+go2,all,NU_Columbia_Artelys,84,84,0.0015254
+go2,all,GO-SNIP,84,84,0.0022085
+go2,all,Monday Mornings,84,84,0.0032787
+go2,all,ARPA-e Benchmark,84,84,0.0033282
+go2,all,Gordian Knot,84,84,0.0038969
+go2,all,Pearl Street Technologies,84,84,0.0048598
+go2,all,M&H Grid Solutions,84,84,0.0070819
+go2,all,GOT-BSI-OPF,84,84,0.0086414
+go2,all,GMI-GO,84,84,0.0103611
+go2,all,Electric Stampede,84,84,0.0137548
+go2,all,magos,84,84,0.0441518
+go2,all,SUGAR-CMU,84,84,0.0721234
+go2,all,GERS USA,84,84,0.0954803
+go2,all,CasePower,84,84,0.3809457
+go2,all,Penn_State_UP,84,84,inf

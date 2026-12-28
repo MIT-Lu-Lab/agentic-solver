@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "radopt-gpu"
+version = "1.0.0"
+description = "Structure-exploiting GPU solver for radiation therapy planning (the VMAT quadratic programs of RadOptLIB)"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy", "h5py"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+radopt-gpu-solve = "radopt_gpu.__main__:main"
+
+[tool.setuptools]
+packages = ["radopt_gpu"]
+
+[tool.setuptools.package-data]
+radopt_gpu = ["native/loop.cu", "native/gram.cu", "native/dual_step.inc"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["library: needs the RadOptLIB data files (downloaded on first use)"]

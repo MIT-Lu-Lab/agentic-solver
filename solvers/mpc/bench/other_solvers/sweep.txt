@@ -1,0 +1,55 @@
+# Settings of the sweep on the benchmark sequences.
+icra original
+sf original
+rocket original
+
+# random tracking
+icra daqp-0.12.1 daqp_multistage target=HASWELL|SKYLAKE_X shift=0|1
+icra daqp-0.12.1 daqp_single
+icra daqp-0.12.1 daqp
+icra qpoases-3.2.2 qpoases options=mpc|default|reliable
+icra hpipm-0.1.4 hpipm target=HASWELL|SKYLAKE_X merge=0|3|5 mode=speed_abs mu0=0.3|1
+icra hpipm-0.1.4 hpipm target=HASWELL merge=1|2 mode=speed_abs mu0=0.3
+icra hpipm-0.1.4 hpipm target=HASWELL|SKYLAKE_X merge=0 mode=speed mu0=0.1
+icra hpipm-0.1.4 hpipm target=HASWELL merge=0|3 mode=speed_abs warm=1 mu0=0.3
+icra piqp-0.8.2 piqp target=HASWELL|SKYLAKE_X kkt=multistage gap_rel=1e-2 tau=0.99|0.995
+icra piqp-0.8.2 piqp target=HASWELL kkt=multistage gap_rel=1e-2 scaling=0
+icra piqp-0.8.2 piqp target=HASWELL kkt=multistage gap_rel=0
+icra piqp-0.8.2 piqp target=HASWELL kkt=dense|ldlt gap_rel=1e-2
+icra clarabel-0.11.1-pypi-wheel clarabel gap_rel=1e-4|1e-2 refine=0|1 equilibrate=0|1
+icra osqp-1.0.0 osqp form=condensed check=5|10|25 shift=0|1 gap=0|1
+icra osqp-1.0.0 osqp form=condensed check=10 shift=1 rho=0.01|1
+icra osqp-1.0.0 osqp form=condensed adaptive=0 check=10 rho=0.1|0.3 max_iter=20000
+icra osqp-1.0.0 osqp form=sparse check=5|10 gap=0
+
+# safety filter
+sf daqp-0.12.1 daqp_multistage target=HASWELL|SKYLAKE_X shift=0|1 tol=1e-3|3e-3|1e-2
+sf daqp-0.12.1 daqp_single tol=1e-3|3e-3|1e-2
+sf daqp-0.12.1 daqp tol=1e-3|3e-3|1e-2
+sf qpoases-3.2.2 qpoases options=mpc|default|reliable
+sf hpipm-0.1.4 hpipm target=HASWELL|SKYLAKE_X merge=1|2|3 mode=speed_abs warm=1 mu0=10|30
+sf hpipm-0.1.4 hpipm target=HASWELL merge=3|5 mode=speed_abs warm=1 mu0=100
+sf hpipm-0.1.4 hpipm target=HASWELL merge=2|3 mode=speed_abs warm=2 pred_corr=1 split_step=0 mu0=10|30
+sf hpipm-0.1.4 hpipm target=HASWELL merge=1 mode=speed_abs warm=1 shift=1 mu0=10
+sf hpipm-0.1.4 hpipm target=HASWELL merge=0 mode=speed_abs warm=1 mu0=10
+sf hpipm-0.1.4 hpipm target=HASWELL merge=1|3 mode=speed_abs mu0=1000
+sf piqp-0.8.2 piqp target=HASWELL kkt=ldlt|ldlt_eq|ldlt_cond gap_rel=0
+sf piqp-0.8.2 piqp target=HASWELL|SKYLAKE_X kkt=multistage gap_rel=0
+sf piqp-0.8.2 piqp target=HASWELL kkt=ldlt_cond gap_rel=0|1e-3 delta=1e-6
+sf piqp-0.8.2 piqp target=HASWELL kkt=ldlt_cond gap_rel=1e-3
+sf clarabel-0.11.1-pypi-wheel clarabel gap_rel=1e-3|1e-2 refine=0|1 equilibrate=0|1
+sf osqp-1.0.0 osqp form=condensed check=5|10 gap=0|1 rho=0.01|0.1|1 infeasible=1e-3 max_iter=20000
+sf osqp-1.0.0 osqp form=condensed check=10 alpha=1.8 infeasible=1e-3 max_iter=20000
+
+# landing
+rocket ecos-2.0.10 ecos cost=stage|single center=0|1 feastol=1e-6 gap_rel=1e-2
+rocket ecos-2.0.10 ecos cost=single center=1 feastol=1e-6 gap_rel=1e-2 scale=1e-2
+rocket qoco-0.3.2 qoco reltol=1e-3|3e-3|1e-2 warm=1 refine=0 condense=0|8|16|32
+rocket qoco-0.3.2 qoco reltol=1e-3 warm=1 refine=5
+rocket qoco-0.3.2 qoco reltol=1e-4 warm=1 refine=0|5
+rocket qoco-0.3.2 qoco reltol=1e-3 warm=0 refine=0
+rocket scs-3.4.0 scs lookback=0|10 scale=0.1|0.3 max_iter=20000
+rocket scs-3.4.0 scs lookback=5 interval=10 max_iter=20000
+rocket scs-3.4.0 scs lookback=0 tol=5e-3 reltol=1e-5|1e-6 max_iter=20000
+rocket clarabel-0.11.1-pypi-wheel clarabel gap_rel=1e-2 refine=0|1 equilibrate=0|1
+rocket clarabel-0.11.1-pypi-wheel clarabel gap_rel=1e-3 refine=0 equilibrate=0

@@ -1,0 +1,107 @@
+<p class="first">Drivers look for the fastest way to get somewhere. But a road that everyone takes fills up, and then another way is faster. Traffic settles when nobody can save time by switching. Traffic assignment calculates that balance for a whole city.</p>
+<p>We built a solver specifically for this problem. <strong>It was {{main.speedup}} faster than open-TNM, the fastest of {{rivals}} alternatives on average</strong>, on three large city networks that it had never seen before. All of them ran on one processor core and had to reach the same precision.</p>
+
+<section id="why">
+<h2>Why this matters</h2>
+<p>Imagine you’re a transportation planner deciding how to repair a busy bridge. You could close it completely and finish sooner, or keep one lane open and stretch the work over more weeks. Which option would cost commuters more time?</p>
+<p>Even drivers who never use the bridge could face longer trips. As traffic shifts to the next crossing, its regular users may switch routes too, sending cars through neighborhoods far from the repairs.</p>
+<p>In a <em>traffic assignment</em> model, planners estimate how many trips people make between each pair of zones and how much each road slows down as it fills up. The solver finds a pattern of traffic where drivers can save almost no time by switching routes.</p>
+<p>We set aside three city networks for testing. Sydney alone has {{zones}} zones, {{links}} road links and {{pairs}} pairs of origins and destinations. We timed one prediction on the same processor core.</p>
+<div class="numbers">
+<div><span class="big">{{base}}</span><p>for Sydney with the fastest alternative</p></div>
+<div><span class="big">{{ours}}</span><p>for Sydney with our solver</p></div>
+</div>
+<p>At those speeds, we estimate that testing 100 versions of a plan for Sydney would take <strong>about {{hundred_ours}} instead of {{hundred_base}}</strong>. Planners could try a different detour during a meeting and see which neighborhoods would pick up the extra traffic.</p>
+</section>
+
+<section id="solver">
+<h2>What is the solver?</h2>
+<div class="slab"><p class="big">We used a frontier AI model to build a CPU-based TAPAS method for traffic assignment.</p>
+<p>TAPAS stands for traffic assignment by paired alternative segments, a known family of methods. The route search builds on customizable contraction hierarchies, a method for route planning in large road networks. Our solver settles each choice between two roads for all zones at once. We did not find this step in any of the solvers we compare with.</p>
+<p>The solver is written in C++20.</p></div>
+</section>
+
+<section id="structure">
+<h2>Where does the speed come from?</h2>
+<p>Every solver for this problem repeats two things. It searches for faster routes, and it moves some of the drivers to them. We found structure that makes both of them cheaper.</p>
+<h3 id="routes">Road maps are easy to sort</h3>
+<p>Rivers, railways and highways divide a city into parts with only a few roads in between. This lets the solver sort the network once, from side streets to the roads that connect everything. To find the fastest routes, it then goes through this hierarchy only once, for eight zones at the same time. On a road network of the Chicago region, this takes 28 µs per zone. Dijkstra’s algorithm, the classic method, takes 931 µs. When travel times change, the hierarchy is updated in less than 3 ms.</p>
+<h3 id="choices">Many drivers face the same choice</h3>
+<p>Take two roads that split at one junction and meet again at another. Drivers from many zones choose between them, but only the total traffic decides which one is faster. So the solver settles each choice once for everyone, instead of zone by zone. The Chicago network has {{chicago}} zones, and only about 15,000 such pairs of roads matter in the end. On average, drivers from nine zones share each of them.</p>
+<figure>
+<div class="shrink">
+<div><h3>Zone by zone</h3><svg viewBox="0 0 270 270" role="img" aria-label="Three separate copies of the same fork in the road, one for each zone."><g fill="none" stroke="var(--was)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 48H70C100 48 92 18 122 18H148C178 18 170 48 200 48H256M70 48C100 48 92 78 122 78H148C178 78 170 48 200 48"/><path d="M14 135H70C100 135 92 105 122 105H148C178 105 170 135 200 135H256M70 135C100 135 92 165 122 165H148C178 165 170 135 200 135"/><path d="M14 222H70C100 222 92 192 122 192H148C178 192 170 222 200 222H256M70 222C100 222 92 252 122 252H148C178 252 170 222 200 222"/></g><g fill="var(--ink)"><circle cx="14" cy="48" r="8"/><circle cx="14" cy="135" r="8"/><circle cx="14" cy="222" r="8"/></g></svg><p>Each black dot is a zone. The solver divides its drivers between the two roads, then moves on to the next zone.</p></div>
+<div><h3>Once for everyone</h3><svg viewBox="0 0 270 270" role="img" aria-label="The three zones share one fork in the road, drawn as a thick blue line."><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="var(--was)" stroke-width="5" d="M14 48C50 48 40 135 74 135H14H74C40 135 50 222 14 222M196 135H256M196 135C230 135 220 48 256 48M196 135C230 135 220 222 256 222"/><path stroke="var(--now)" stroke-width="13" d="M74 135C104 135 92 83 122 83H148C178 83 166 135 196 135M74 135C104 135 92 187 122 187H148C178 187 166 135 196 135"/></g><g fill="var(--ink)"><circle cx="14" cy="48" r="8"/><circle cx="14" cy="135" r="8"/><circle cx="14" cy="222" r="8"/></g></svg><p>The solver adds up the drivers of all zones and balances the two roads in one step.</p></div>
+</div>
+<figcaption>Figure 2. The same choice between two roads, for three zones.</figcaption>
+</figure>
+<ol class="steps">
+<li><strong>Find the fastest routes</strong> from every zone, at the current travel times.</li>
+<li><strong>Look for detours.</strong> Where some drivers take a slower road than necessary, the solver notes the two roads that they can choose from.</li>
+<li><strong>Balance all pairs of roads</strong> for the total traffic, until both roads of each pair take equally long.</li>
+<li><strong>Divide the result among the zones</strong> and repeat, until almost nobody can save time by switching.</li>
+</ol>
+<p>To see how much each idea contributes, we removed them one at a time. Without the hierarchy, the solver has to use Dijkstra’s algorithm. Without shared choices, it did not reach the target within two minutes.</p>
+<figure>
+{{without}}
+<figcaption>Figure 3. The solver without one of its ideas, on the Chicago network with one thread. These are separate runs, stopped after 120 seconds, so the first time differs a little from the tables.</figcaption>
+</figure>
+</section>
+
+<section id="speed">
+<h2>How much faster is it?</h2>
+<p>We compared it with {{rivals}} methods from three public codes: open-TNM, tap-b and TAsK. “tap-b (pool)” is a branch of the tap-b code with a thread pool, and we tested both versions. The best method of open-TNM and the best one of tap-b are practically tied. Our solver was {{main.speedup}} faster than both. All of them ran on one core of the same processor, an <strong>AMD EPYC 7513</strong>.</p>
+<figure>
+{{main.lineup}}
+<figcaption>Figure 4. Average (geometric mean) solve times on the three new networks with one thread. A network that a solver could not finish counts as 15 minutes.</figcaption>
+</figure>
+<p>Which alternative is fastest depends on the network. Compared with the fastest one on each network, our solver was between {{each_min}} and {{each_max}} faster, or {{each}} on average.</p>
+{{summary}}
+<p class="cap">Table 1. The three new networks. With eight threads, we compare with the fastest alternative that uses up to eight.</p>
+<h3 id="threads">What if you use more cores?</h3>
+<p>With eight threads, our solver needed at most {{eight_max}} on the new networks. That is {{scale_min}} to {{scale_max}} times as fast as with one. Only tap-b can use several threads as well. On average, our solver was {{eight}} faster than its best version.</p>
+<h3 id="small">Does it work for small networks?</h3>
+<p>Yes, but there is less to gain. On Sioux Falls, a textbook example with 76 road links, the fastest solvers need only a few thousandths of a second, and ours was {{sioux}} faster than the best alternative. Across all networks, precisions and numbers of threads, the smallest lead was {{smallest}}.</p>
+<figure>
+{{gaps}}
+<figcaption>Figure 5. Solve times with one thread on all {{networks}} networks, from the largest to the smallest, on a logarithmic scale: our solver in blue, the fastest alternative in gray, the speedup in between. The {{old}} networks that are not marked as new were used during development.</figcaption>
+</figure>
+</section>
+
+<section id="accuracy">
+<h2>Are the solutions correct?</h2>
+<p>A solution is good if drivers could save almost nothing by switching. All solvers had to get this below one millionth of the total travel time. A separate program checked every result against the original network and trip data. It was finished before we built the solver, and it was not changed afterward.</p>
+<div class="numbers">
+<div><span class="big">{{accepted}}</span><p>results of all solvers, every one accepted by the separate check</p></div>
+<div><span class="big">{{off}}</span><p>largest relative difference from the published optimal values, at the highest precision</p></div>
+<div><span class="big">{{strict}}</span><p>for Sydney at a precision 10,000 times higher. With one thread, no alternative got there in 15 minutes</p></div>
+</div>
+<p>There are no published optimal values for the new networks. But all solvers that reached the highest precision there agree with each other, to a relative difference of {{agree}}.</p>
+</section>
+
+<section id="setup">
+<h2>How did we test it?</h2>
+<h3 id="benchmark">How representative is the benchmark?</h3>
+<p>The networks come from <a href="https://github.com/bstabler/TransportationNetworks">TransportationNetworks</a>, a collection that is widely used in research on this problem. We developed the solver on six of them. Philadelphia, Berlin and Sydney were set aside from the start. We opened their files only after the solver was final and changed nothing afterward.</p>
+<p>Three networks are not many, and all of them are cities. Some of the data is also decades old, so read the maps as benchmark instances, not as a forecast for today.</p>
+<h3 id="hardware">What hardware does it need?</h3>
+<p>We used up to eight cores of an AMD EPYC 7513 processor with 64 GB of memory. Other people used the same machine, so times can vary by about 10%.</p>
+<h3 id="settings">How did we run the other solvers?</h3>
+<p>We ran them with their default settings or those of their example files, on the same cores and with the same compiler options as ours. Where a code had a bug or a limit that got in the way, we fixed it. In two methods of open-TNM, we replaced a slow calculation with a faster one.</p>
+<p>For Sydney, the iTAPAS method of open-TNM needs 111 GB of memory, more than the 64 GB that all other runs had. We repeated it on the same machine with enough memory. After 15 minutes it was close to the target, but had not reached it.</p>
+<h3 id="runs">How did we measure solve time?</h3>
+<p>The clock starts when the files have been read and stops when the target is reached. Our times include the checks of how close the solver is. For the others we left these checks out, because some of them do them slowly. Most times are medians of five runs, but the slowest alternatives ran only once.</p>
+</section>
+
+<section id="limits">
+<h2>What are its limits?</h2>
+<p>The number of trips is fixed, and all vehicles are alike. The result is an average over a period such as the rush hour, not a simulation of queues that build up and dissolve. Travel times have to follow the standard formula of the field, in which the delay depends only on the traffic on the road itself.</p>
+<p>The speed depends on the structure of road maps, so we don’t expect the same lead on other kinds of networks. There is also no proof yet that settling choices for all zones at once always converges. It did on all {{networks}} networks here and on 600 random ones.</p>
+</section>
+
+<section id="times">
+<h2>All solve times</h2>
+<p>The precision is the share of the total travel time that drivers could still save by switching, known as the relative gap.</p>
+{{times}}
+<p class="cap">Table 2. Median solve times for each network. “&gt;” marks runs that did not reach the precision within the time limit, which is one minute for the five smallest networks and 15 minutes for the others. An empty cell means that the solver was not run.</p>
+</section>

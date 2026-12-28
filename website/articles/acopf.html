@@ -1,0 +1,144 @@
+<p class="first">AC optimal power flow helps grid operators decide how much electricity each generator should produce to meet demand at low cost while keeping voltages and power flows within limits.</p>
+<p>We built a solver specifically for this problem. <strong>It solved all {{n}} cases in the PGLib-OPF benchmark.</strong> At a tolerance of 1e-6, {{fast}} took less than a tenth of a second. On average, it was <strong>{{all.speedup}} faster than MadNLP</strong> on the same CPU model. On eight CPU cores, it was also faster than MadNLP on an NVIDIA H100 GPU, on every case.</p>
+
+<section id="why">
+<h2>Why this matters</h2>
+<p>Imagine you’re a grid operator on a hot afternoon. Air conditioners across the city switch on, and demand climbs. A distant plant can supply the extra power cheaply. A plant near the city costs more to run. How much should you ask each one to produce?</p>
+<p>Electricity flows along several paths at once. Increasing output at the cheaper plant can overload a line far from the plant itself. The best mix depends on how power flows through the network and how voltages change along the way.</p>
+<p>An <em>alternating-current optimal power flow</em> model (ACOPF) captures those interactions. Even on the small grid below, we have to choose generator outputs and voltages together. The three connection points are called buses.</p>
+<figure>
+<svg class="grid" viewBox="0 0 460 312" role="img" aria-label="Diagram of a three-bus network. Two generators feed two buses, lines connect them to a third bus, and an arrow leaves that bus to meet demand.">
+<g fill="none" stroke="var(--ink)" stroke-width="2.5"><path d="M145 92V134H315V92M76 92V194H196V240M384 92V194H264V240M105 64V92M355 64V92"/><circle cx="105" cy="38" r="25"/><circle cx="355" cy="38" r="25"/><path d="M91 38q7-15 14 0t14 0M341 38q7-15 14 0t14 0M230 240V286"/></g>
+<path d="M220 282h20l-10 20z" fill="var(--ink)"/>
+<g fill="var(--now)"><path d="M50 88h110v9H50zM300 88h110v9H300zM175 236h110v9H175z"/></g>
+<text x="230" y="44" text-anchor="middle">How much from each?</text><text x="230" y="125" text-anchor="middle">Within limits?</text><text x="300" y="247">At what voltage?</text><text x="250" y="298">Demand to meet</text>
+</svg>
+<figcaption>Figure 2. The questions ACOPF answers, on a three-bus network. The largest benchmark network has 78,484 buses.</figcaption>
+</figure>
+<p>Operators often use a linear approximation because the full AC equations are nonlinear and hard to solve at scale. On networks with 10,000 to 30,000 buses, our solver took <strong>{{low}} to {{high}} seconds</strong> to solve the full model.</p>
+<p>When we varied demand at each location by up to 1%, starting from the previous plan was {{warm_all}} faster on average than starting from scratch. An operator could use that time to check how much more power the distant plant could supply if the afternoon gets even hotter.</p>
+</section>
+<section id="solver">
+<h2>What is the solver?</h2>
+<div class="slab"><p class="big">We used a frontier AI model to build a CPU-based interior-point method for AC optimal power flow.</p>
+<p>It is written in C++, specifically for this problem.</p></div>
+<p>It starts from a rough guess and improves all voltages and generator outputs together, step by step. Depending on the case, it takes {{steps_min}} to {{steps_max}} steps. Each one has three parts:</p>
+<ol class="steps">
+<li><strong>Power flows</strong>: calculate the flows and how they change with each variable. On the eight largest networks, this takes {{share_functions}} of the solve time.</li>
+<li><strong>Factorization</strong>: break the large, sparse system of linear equations for the next step into simpler pieces ({{share_factorisation}}).</li>
+<li><strong>Linear solves</strong>: use those pieces to calculate the step ({{share_linear_solves}}).</li>
+</ol>
+<p>Most of the rest is setup ({{share_setup}}), where the solver simplifies the model and plans the factorization.</p>
+</section>
+<section id="structure">
+<h2>Where does the speed come from?</h2>
+<p>At every step, an interior-point method solves a large system of linear equations. That takes most of the time, so we looked for a smaller system.</p>
+<p>Most of the unknowns describe lines and generators. Within a step, a line depends only on the two buses at its ends, and a generator only on its own bus. This lets the solver take them out of the system without any approximation and compute them afterward. Four numbers per bus are left: the size and angle of the voltage, and the prices of real and reactive power.</p>
+<figure>
+<div class="shrink">
+<div><h3>What a general solver sees</h3><svg viewBox="0 0 270 270" role="img" aria-label="The three-bus network. Small squares mark the unknowns: two at each bus in blue, two at each generator and four on each line in gray.">
+<path d="M55 96L215 96M55 96L135 226M215 96L135 226M55 96V52M215 96V52" fill="none" stroke="var(--ink)" stroke-width="2"/><g fill="none" stroke="var(--ink)" stroke-width="2"><circle cx="55" cy="28" r="23"/><circle cx="215" cy="28" r="23"/></g><path d="M42.5 22.5h11v11h-11zM56.5 22.5h11v11h-11zM202.5 22.5h11v11h-11zM216.5 22.5h11v11h-11zM87.9 90.5h11v11h-11zM105.5 90.5h11v11h-11zM153.5 90.5h11v11h-11zM171.1 90.5h11v11h-11zM68.7 121.7h11v11h-11zM77.5 136h11v11h-11zM101.5 175h11v11h-11zM110.3 189.3h11v11h-11zM190.3 121.7h11v11h-11zM181.5 136h11v11h-11zM157.5 175h11v11h-11zM148.7 189.3h11v11h-11z" fill="var(--was)" stroke="var(--bg)" stroke-width="2" paint-order="stroke"/><path d="M41 88h28v16h-28zM201 88h28v16h-28zM121 218h28v16h-28z" fill="var(--bg)"/><path d="M42.5 90.5h11v11h-11zM56.5 90.5h11v11h-11zM202.5 90.5h11v11h-11zM216.5 90.5h11v11h-11zM122.5 220.5h11v11h-11zM136.5 220.5h11v11h-11z" fill="var(--now)" stroke="var(--bg)" stroke-width="2" paint-order="stroke"/></svg><p>Each square is one unknown. Gray: the output of the generators and the flows at both ends of every line. Blue: the voltages. The solver also has a price for every constraint, which is not drawn.</p></div>
+<div><h3>What our solver works on</h3><svg viewBox="0 0 270 270" role="img" aria-label="The same three lines, now without squares on them, and a blue block of four squares at each bus.">
+<path d="M55 96L215 96M55 96L135 226M215 96L135 226" fill="none" stroke="var(--was)" stroke-width="2"/><path d="M33 74h44v44h-44zM193 74h44v44h-44zM113 204h44v44h-44z" fill="var(--bg)"/><path d="M36.5 77.5h17v17h-17zM36.5 97.5h17v17h-17zM56.5 77.5h17v17h-17zM56.5 97.5h17v17h-17zM196.5 77.5h17v17h-17zM196.5 97.5h17v17h-17zM216.5 77.5h17v17h-17zM216.5 97.5h17v17h-17zM116.5 207.5h17v17h-17zM116.5 227.5h17v17h-17zM136.5 207.5h17v17h-17zM136.5 227.5h17v17h-17z" fill="var(--now)"/></svg><p>Four numbers per bus, two for the voltage and two for the prices. Two buses are connected only where there is a line between them.</p></div>
+</div>
+<figcaption>Figure 3. The unknowns on the three-bus network of Figure 2.</figcaption>
+</figure>
+<p>For the largest network, the full model has about {{model_variables}} variables and {{model_constraints}} constraints. Our solver works on a system with about {{unknowns}} unknowns.</p>
+<ol class="steps">
+<li><strong>Keep each bus together.</strong> The four numbers of a bus stay in one small block, so the system has exactly the shape of the grid. The solver plans the order of its work once, before the first step.</li>
+<li><strong>Store fewer digits, then correct.</strong> On large networks, it keeps the factors in single precision, which halves the data it has to move. An iterative method then corrects the result in double precision.</li>
+<li><strong>Take better steps.</strong> Before it takes a step, the solver corrects it a few times. This is cheap, because the factors are already there.</li>
+</ol>
+<p>On average over all {{n}} instances, our solver needed {{steps_ours}} steps and MadNLP {{steps_rival}}. A single step was also <strong>{{per_step}} faster</strong>, so most of the speedup comes from cheaper steps.</p>
+</section>
+<section id="speed">
+<h2>How much faster is it?</h2>
+<p>We tested the solver on PGLib-OPF, a public benchmark with {{networks}} networks from 3 to 78,484 buses. Each network comes under three operating conditions: typical, heavily loaded, and with small angle limits. That makes {{n}} instances.</p>
+<p>We compared it with three other solvers for nonlinear problems: MadNLP, Ipopt and Gurobi 14. MadNLP and Ipopt rely on another code for their linear systems, so we ran each of them with two: MA27, which is part of the HSL library, and MUMPS. MadNLP with MA27 was the fastest on average, and our solver was {{all.speedup}} faster. It was ahead of all of them on every instance but one, a network with only three buses, where MadNLP takes about as long.</p>
+<p>All of them ran on the CPU, an <strong>AMD EPYC 9654</strong>: our solver on eight cores, the others with the <a href="#others">number of threads that suits them best</a>, up to eight.</p>
+<figure>
+<h3>Tolerance 1e-6</h3>
+{{all.lineup}}
+<h3>Tolerance 1e-8</h3>
+{{lineup8}}
+<figcaption>Figure 4. Average (geometric mean) solve times over all {{n}} instances. The linear solver is in parentheses. An instance that a solver could not finish counts as ten minutes, the time limit.</figcaption>
+</figure>
+<p><a href="#times">Table 2</a> has the times on every instance at both tolerances. On the eight largest networks, our solver took {{tighter}} longer for 1e-8 than for 1e-6.</p>
+<p>The advantage is smallest on small networks: {{smallest}} below 100 buses, compared with {{middle}} between 3,000 and 10,000 buses.</p>
+<figure>
+{{sizes}}
+<figcaption>Figure 5. Average solve times by number of buses at a tolerance of 1e-6, on a logarithmic scale: our solver in blue, MadNLP with MA27 in gray, the speedup in between.</figcaption>
+</figure>
+<h3 id="gpu">What if MadNLP runs on a GPU?</h3>
+<p>MadNLP also has a GPU version. We ran it on an NVIDIA H100, while <strong>our solver stayed on eight CPU cores</strong>. cuDSS, the linear solver that MadNLP uses on the GPU, has a default and a deterministic mode, and we tested both. On the largest network, the GPU made MadNLP {{gpu_gain}} in the default mode. Our solver on eight CPU cores was still ahead:</p>
+<figure>
+{{gpu_largest}}
+<figcaption>Figure 6. Solve times on the largest network, with 78,484 buses, under typical conditions. On the CPU, MadNLP uses MA27.</figcaption>
+</figure>
+<p>Our solver was faster than MadNLP on the GPU on all {{n}} instances, at both tolerances. On average over all of them:</p>
+{{gpu_all}}
+<p>With the deterministic mode, MadNLP solved slightly more instances, but it was slower on average. We therefore compare with the default mode, unless we say otherwise.</p>
+<p>The same tolerance means less accuracy on the GPU. The GPU version solves a slightly relaxed problem: at 1e-6, every equation and bound may be off by 1e-6, and large limits by more. These errors add up. In the 118-bus network, for example, one bus has 12 lines. Its power balance depends on 13 equations, each off by 1e-6, so in total it was off by {{gpu_118}}. In the default mode, the largest violation over all instances was {{gpu_violation6}} at 1e-6 and {{gpu_violation8}} at 1e-8, so the results at 1e-8 are the fairer comparison.</p>
+<p>MadNLP is a general-purpose solver, while ours is written only for ACOPF. These results compare two solvers, not CPUs with GPUs. <a href="#gpu-sizes">Table 3</a> has the times by network size.</p>
+</section>
+<section id="accuracy">
+<h2>Are the solutions correct?</h2>
+<p>Yes. The solver converged on every instance with the same settings, at both tolerances. We then checked every solution with a separate program that shares no code with the solver. It recomputes power flows, limits and cost from the original case files.</p>
+<div class="numbers">
+<div><span class="big">{{n}} of {{n}}</span><p>instances solved and checked, at 1e-6 and at 1e-8</p></div>
+<div><span class="big">{{off}}</span><p>largest difference from the PGLib reference cost, over all {{n}} instances</p></div>
+<div><span class="big">{{violation8}}</span><p>largest constraint violation at tolerance 1e-8, per unit or radians ({{violation6}} at tolerance 1e-6)</p></div>
+</div>
+</section>
+<section id="warm">
+<h2>What if the network changes?</h2>
+<p>Loads, limits and available equipment change all the time, and each change calls for a new solution. With a warm start, the solver begins from its previous solve instead of from scratch. On the eight networks with more than 10,000 buses, we moved each load at random by up to 1% and solved again. The warm start was {{warm_all}} faster on average, and the gain depended on the operating condition:</p>
+<div class="numbers">
+<div><span class="big">{{warm_typ}}</span><p>faster under typical conditions</p></div>
+<div><span class="big">{{warm_sad}}</span><p>faster with small angle limits</p></div>
+<div><span class="big">{{warm_api}}</span><p>faster on heavily loaded networks, where {{slower}} of the eight became slower</p></div>
+</div>
+<figure>
+{{warm}}
+<figcaption>Figure 7. Time to solve again after loads move by up to 1%, at tolerance 1e-6 on eight cores. The number in each name is the bus count. The multiple is the speedup; below 1× the warm start was slower. Medians over up to four changed versions of each network, counting only those that both ways solved (87 of 96). The averages above are geometric means.</figcaption>
+</figure>
+<p>Other kinds of change also benefit. Shifting all loads in the same direction is the hard case, and there the warm start saves much less work.</p>
+<figure>
+{{iterations}}
+<figcaption>Figure 8. Average (geometric mean) number of solver iterations by kind of change, on the eight largest networks under all three conditions. Each average covers the 13 to 24 instances that could be solved.</figcaption>
+</figure>
+<p>In our tests, warm starts did not cost any reliability. Across all {{n}} instances and nine kinds of change, we tested 1,782 changed instances. The solver solved 1,504 of them from scratch, and the warm start solved the same 1,504, at a cost never more than 0.002% higher. The other 278 were not solved either way, and we did not check whether they have a feasible solution.</p>
+</section>
+<section id="setup">
+<h2>How did we test it?</h2>
+<h3 id="benchmark">How representative is the benchmark?</h3>
+<p><a href="https://github.com/power-grid-lib/pglib-opf">PGLib-OPF</a> is a public library for comparing ACOPF algorithms, maintained by an IEEE Power &amp; Energy Society task force. We used version 23.07, with every network under three operating conditions:</p>
+<ul class="steps">
+<li><strong>Typical</strong>: normal operation</li>
+<li><strong>Heavily loaded</strong> (<code>api</code>): demand raised until the network is under stress</li>
+<li><strong>Small angles</strong> (<code>sad</code>): tight limits on the voltage angle across each line</li>
+</ul>
+<p>We have not yet tested the solver on other data.</p>
+<h3 id="hardware">What hardware does it need?</h3>
+<p>We ran the timings on eight cores of one AMD EPYC 9654 processor, on a shared cluster node. Times cover everything after the case file has been read, including building the model. Except for the warm starts, they are medians of five runs. The warm starts in Figures 7 and 8 were measured in an earlier series.</p>
+<h3 id="others">How did we run the other solvers?</h3>
+<p>On the CPU, they ran on the same AMD EPYC 9654 processor as our solver. We tried one to eight threads for each solver and kept the fastest setting: eight for Gurobi and for MadNLP with MUMPS, two for Ipopt with MUMPS. MA27 uses only one. Some of the runs with MUMPS also used only one thread. For MadNLP this changed the times by at most 9%, for Ipopt by even less in our tests. We also tried MA57 and MA97 from the HSL library, but MA27 was faster on average. The time limit was ten minutes. We took the median of at least three runs. Their times leave out building the model, while ours include it.</p>
+<p>We also checked the solutions of the other solvers with a separate program. Over all three, the largest constraint violation on the CPU was {{rival_violation}} per unit at 1e-6 and {{rival_violation8}} at 1e-8, both times with MadNLP. MadNLP checks the KKT residuals only on the scaled problem, so the violation of the original constraints can be larger than the tolerance.</p>
+<p>The GPU version of MadNLP ran on one H100 with 80 GB of memory, in another machine, with its default settings and the linear solver cuDSS. We ran it a second time with the deterministic mode of cuDSS and changed nothing else. In both modes, the times vary from run to run, sometimes by more than a factor of two. We took the median of up to three runs.</p>
+</section>
+<section id="limits">
+<h2>What are its limits?</h2>
+<p>The solver handles ACOPF only; it is not a general-purpose nonlinear solver. It finds a local optimum and does not prove that no better solution exists.</p>
+</section>
+<section id="times">
+<h2>All solve times</h2>
+<p>Half of the {{n}} instances take less than {{usual}} at a tolerance of 1e-6. Only {{slow}} take more than a second, and the longest solve at either tolerance takes {{longest}}.</p>
+{{times}}
+<p class="cap">Table 1. Size, cost at a tolerance of 1e-6 and solve times. The published costs are rounded to five digits. The violation is the largest one found by the separate checking program. In addition to the usual tests at 1e-6, our solver requires the complementarity products to add up to at most 1e-5 of the cost. In the 1e-8 runs, both limits are 1e-8.</p>
+<h3>Compared with the other solvers</h3>
+{{rivals}}
+<p class="cap">Table 2. Solve times of all solvers at tolerances of 1e-6 and 1e-8. MA27 and MUMPS are the linear solvers that MadNLP and Ipopt used. Our solver ran on eight CPU cores. Only the columns that mention the GPU are from an H100. The other solvers had a limit of ten minutes.</p>
+<h3 id="gpu-sizes">Compared with MadNLP on a GPU</h3>
+{{gpu_sizes}}
+<p class="cap">Table 3. Average solve times by network size. Our solver ran on eight CPU cores, MadNLP on an H100 GPU. An instance that MadNLP could not solve counts as ten minutes. This matters most for the largest networks at 1e-8, where the default mode solved {{gpu_done}} of {{gpu_big}} instances and the deterministic mode {{gpu_done_det}}. The speedups are over the default mode. On the {{gpu_done}} instances that it solved, our solver was {{gpu_done_speedup}} faster on average.</p>
+</section>

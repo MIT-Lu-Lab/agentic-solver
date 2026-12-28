@@ -1,0 +1,3 @@
+instance,termination_status,solve_time,barrier_iterations,λ_bo,λ_impact,λ_risk
+20220103,SLOW_PROGRESS,45.054711760021746,60,1.0,1.0,1.0e-7
+20230831,SLOW_PROGRESS,25.942571770050563,49,1.0,1.0,1.0e-7

@@ -1,0 +1,73 @@
+<p class="first">When a power line fails, its power moves to other lines at once. If they have no room left, they can fail, too. Grid operators therefore look for a plan that is cheap today and still works if any single line or generator is lost.</p>
+<p>The US agency ARPA-E made this problem the first challenge of its Grid Optimization (GO) Competition. We ran our solver on all {{n}} cases of the final. <strong>Its plans cost less than the best plan of any team in {{better}} of them.</strong> The cases were new to the teams, but they were public when we built our solver.</p>
+
+<section id="why">
+<h2>Why this matters</h2>
+<p>You’re reviewing the plan for the next hour in a grid control room. Two lines carry power from the cheapest plant to the cities it serves. Both are within their limits. If either line fails, can the other carry the load?</p>
+<p>In Figure 1, the $20 plant supplies all the power under “Cheapest plan.” If either line leaving that plant fails, the other overloads. Switch to “Safe plan” and the $30 plant takes on part of the load. The extra cost buys enough room on the remaining line.</p>
+<p>How much should you spend now to prepare for a possible failure? <em>Security-constrained optimal power flow</em> weighs generation costs against the consequences of losing a line or generator. In the largest competition case, one plan had to account for {{failures}} possible failures across {{largest}} connection points.</p>
+<p>Small differences in these decisions can add up. We compared our cost with the lowest cost any team achieved on each case. On the grid where we saw the largest improvement, the median saving in the competition model was <strong>{{dollars}} per hour</strong>.</p>
+</section>
+
+<section id="problem">
+<h2>What did the teams have to solve?</h2>
+<p>For one moment in time, a plan sets the output and voltage of every generator, using the full physics of alternating current. After a failure, the rest of the grid can only respond by fixed rules. For example, chosen generators raise their output in fixed proportions until they reach a limit.</p>
+<p>Voltage and generator limits always have to hold. Lines may be overloaded and demand may be missed, but at a steep price that rises from $1,000 to $1,000,000 per hour for each megawatt. The score is the cost of generation plus these penalties. Half of the penalties come from normal operation and half from the average over all failures. Lower is better.</p>
+</section>
+
+<section id="solver">
+<h2>How does the solver work?</h2>
+<div class="slab"><p class="big">We used a frontier AI model to build a CPU-based solver that finds the few harmful failures and plans around them.</p>
+<p>Most failures do no harm, so they do not have to be part of the plan. The solver shares its linear algebra core with our <a href="acopf.html">solver for AC optimal power flow</a>.</p></div>
+<ol class="steps">
+<li><strong>First plan.</strong> Find a low-cost plan that ignores failures.</li>
+<li><strong>Check failures.</strong> Calculate what each failure on the list does to the grid.</li>
+<li><strong>Hard failures.</strong> Where a limit is still exceeded, look for the response with the lowest penalty that the rules allow.</li>
+<li><strong>Set limits.</strong> Turn the failures that cause trouble into extra limits and prices on the plan.</li>
+<li><strong>Improve the plan</strong> with those limits, and repeat from step 2 until another round isn’t worth its time.</li>
+</ol>
+<p>The hard failures take {{hard}} of the total time over all cases, and checking the whole list only {{check}}.</p>
+</section>
+
+<section id="results">
+<h2>How good are the plans?</h2>
+<p>Challenge 1’s final took place in 2019. Our comparison uses the participating teams’ results from that event, as published in the <a href="https://data.openei.org/submissions/6153">official results spreadsheets</a>. Several years have passed; the teams’ algorithms and implementations may have improved since. We have not rerun their current solvers.</p>
+<p>We compared each plan with the best one that any team submitted for the same case, within either of the two time limits of the competition, 10 and 45 minutes. Our plan was cheaper in {{better}} of {{n}} cases, typically by {{gain}} and by up to {{most}}. In the other {{worse}}, we were at most {{behind}} behind.</p>
+<figure>
+{{grids}}
+<figcaption>Figure 2. Median saving over the best team on each of the {{networks}} grids, and the median time of our solver. The best team differs from case to case.</figcaption>
+</figure>
+<p>No single team came close to all of these best results. Lawrence Livermore National Laboratory, whose plans were closest to ours, was more expensive in every case.</p>
+</section>
+
+<section id="fair">
+<h2>Is this a fair comparison?</h2>
+<p>Only in part. We compare how good the plans are, not how fast we found them. Even so, we had advantages that the teams didn’t:</p>
+<ul class="steps">
+<li><strong>We knew the cases.</strong> The teams had to submit their software before the final and never saw its cases. We could download them.</li>
+<li><strong>We knew more.</strong> The final took place in 2019. The results and papers of the teams are public today.</li>
+<li><strong>The computers were different.</strong> We used 48 processor cores, and the teams ran on the computers of the competition. Solve times can’t be compared.</li>
+</ul>
+<p>For our solver alone, the median time was {{typical_time}}: {{minute}} of {{n}} cases took less than a minute, and all {{under_ten}} took less than ten minutes. The slowest took {{longest}}. These recorded totals leave out saving the plan to disk. The competition allowed <a href="https://data.openei.org/files/6153/Challenge_1_Scoring.pdf">10 minutes for real-time optimization and 45 minutes for offline optimization</a>, with a separate allowance for checking contingency responses.</p>
+</section>
+
+<section id="accuracy">
+<h2>Who checked the plans?</h2>
+<p>The official checker of the competition accepted all {{n}} plans and computed the costs that we report here.</p>
+<div class="numbers">
+<div><span class="big">{{n}} of {{n}}</span><p>plans accepted by the official checker</p></div>
+<div><span class="big">{{penalty}}</span><p>of the total cost is penalties, in the median case</p></div>
+<div><span class="big">{{most_penalty}}</span><p>is the largest share of penalties in any case</p></div>
+</div>
+</section>
+
+<section id="limits">
+<h2>What are its limits?</h2>
+<p>The plans are good, but not proven to be the cheapest. The equations of alternating current allow several solutions that can’t be improved by small changes, and the solver doesn’t calculate how far its plan is from the best one.</p>
+</section>
+
+<section id="times">
+<h2>All results</h2>
+{{results}}
+<p class="cap">Costs are in dollars per hour. Our cost is the sum of generation and penalties. Times are in seconds, and the total leaves out saving the plan to disk. The results of the teams come from the <a href="https://data.openei.org/submissions/6153">official data of Challenge 1</a>.</p>
+</section>

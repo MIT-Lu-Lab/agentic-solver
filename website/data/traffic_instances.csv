@@ -1,0 +1,10 @@
+instance,split,zones,nodes,links,pairs,source
+SiouxFalls,dev,24,24,76,528,TransportationNetworks SiouxFalls/SiouxFalls_net.tntp
+Anaheim,dev,38,416,914,1406,TransportationNetworks Anaheim/Anaheim_net.tntp
+Barcelona,dev,110,1020,2522,7922,TransportationNetworks Barcelona/Barcelona_net.tntp
+Winnipeg,dev,147,1052,2836,4344,TransportationNetworks Winnipeg/Winnipeg_net.tntp
+ChicagoSketch,dev,387,933,2950,93135,TransportationNetworks Chicago-Sketch/ChicagoSketch_net.tntp
+ChicagoRegional,dev,1790,12982,39018,2296227,TransportationNetworks chicago-regional/ChicagoRegional_net.tntp
+Philadelphia,heldout,1525,13389,40003,1149795,TransportationNetworks Philadelphia/Philadelphia_net.tntp
+Berlin-Center,heldout,865,12981,28376,49688,TransportationNetworks Berlin-Center/berlin-center_net.tntp
+Sydney,heldout,3264,33113,75379,3340619,TransportationNetworks Sydney/Sydney_net.tntp

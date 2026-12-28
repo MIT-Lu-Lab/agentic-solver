@@ -1,0 +1,85 @@
+<p class="first">When a power line fails, plants aren’t the only ones that can help. A factory can pause a furnace, and a warehouse can let its freezers warm up by a degree. In the second challenge of ARPA-E’s Grid Optimization (GO) Competition, a plan could count on such customers, for a price.</p>
+<p>We ran our solver once on all {{n}} public scenarios of the final. <strong>In {{better}} of them, its plan was worth more than the best plan of any team.</strong> This is the second version of the solver. The first one, finished before we downloaded the final, was better in {{first_better}}.</p>
+
+<section id="why">
+<h2>Why this matters</h2>
+<p>It’s a hot afternoon, and the cheapest plant on your grid has power to spare. You’d like to use more of it. But if one of the two lines that leave this plant fails, the other one can only carry so much, and no other plant can make up for the difference within minutes.</p>
+<p>Figure 1 shows this situation. With fixed demand, the $20 plant has to stay at {{fixed_mw}} megawatts to be ready for a failure. Switch to flexible demand, and it can run at {{flexible_mw}}, because the cities agree to use less for a while if the worst happens. Most of the time nothing fails, and everyone pays less.</p>
+<p><em>Security-constrained optimal power flow with flexible demand</em> makes this trade for a whole grid. It decides which customers get how much power, which plants start or stop, and what each of them does after every possible failure. The largest grid in the final has {{largest}} connection points, and a plan had to be ready for up to {{failures}} failures.</p>
+</section>
+
+<section id="problem">
+<h2>What did the teams have to solve?</h2>
+<p>A plan starts from the current state of the grid. It sets the output of every plant, the use of every customer, the voltages, and the equipment that controls voltages and flows, all with the full physics of alternating current. For every failure on a list, it also says how the grid responds. Plants and customers can only change as fast as their limits allow, and some plants can start or stop.</p>
+<p>The score is the value of the electricity to consumers minus the cost of generation, starts and penalties, so higher is better. Normal operation and the average over all failures are added up.</p>
+<p>Teams could enter four divisions. They had 5 minutes for normal operation in two of them and 60 minutes in the other two, and in one of each pair they could also switch lines off. Our solver follows the rules of the third division: 5 minutes, and lines may be switched off. These are limits for the normal-operation stage; contingency responses have a separate, scenario-dependent time allowance. See the <a href="https://data.openei.org/files/6197/Challenge_2_Rules.pdf">official division rules</a> and the runtime definitions in the official results spreadsheets.</p>
+</section>
+
+<section id="solver">
+<h2>How does the solver work?</h2>
+<div class="slab"><p class="big">We used a frontier AI model to build a CPU-based interior-point method that plans for normal operation and an average failure at the same time.</p>
+<p>It uses the same linear algebra core as our <a href="acopf.html">solver for AC optimal power flow</a>.</p></div>
+<ol class="steps">
+<li><strong>First plan.</strong> Solve the full equations for normal operation, with the plants that run now.</li>
+<li><strong>Start and stop plants.</strong> The prices of this solution show which plants are worth a change. Try many changes at once, one per processor core, and keep the best.</li>
+<li><strong>Look ahead.</strong> Do the same for two states together: normal operation and the grid after an average failure. The plan then keeps the room that plants and customers need to respond.</li>
+<li><strong>Switch lines.</strong> Sometimes a grid works better without a line, because power then takes another path. The prices at both ends of a line show whether it helps, so lines join the same search. The grid always stays connected.</li>
+<li><strong>Choose steps.</strong> Some equipment only has fixed settings. Round to them in six ways, keep the best, and use the remaining time to improve single settings.</li>
+<li><strong>Solve every failure,</strong> each on its own core. Starting from the average failure, this typically takes 10 to 20 iterations.</li>
+</ol>
+<div class="numbers">
+<div><span class="big">{{plan_time}}</span><p>median time for the plan of normal operation, mostly spent on a search with a time budget that we set</p></div>
+<div><span class="big">{{failures_time}}</span><p>median time for the responses to all failures</p></div>
+</div>
+</section>
+
+<section id="results">
+<h2>How good are the plans?</h2>
+<p>Challenge 2’s final took place in 2021. Our comparison uses the participating teams’ results from that event, as published in the <a href="https://data.openei.org/submissions/6197">official results spreadsheets</a>. Several years have passed; the teams’ algorithms and implementations may have improved since. We have not rerun their current solvers.</p>
+<p>We compared each plan with the best one that any team submitted for the same scenario, in any of the four divisions. Our plan was better in {{better}} of {{n}} scenarios, typically by {{gain}} and by up to {{most}}. In the other {{worse}}, we were at most {{behind}} behind.</p>
+{{grids}}
+<p class="cap">Table 1. Median gain over the best team, and in how many scenarios our plan was better. The first version of our solver couldn’t switch lines off. The best team differs from scenario to scenario.</p>
+<p>The other {{worse}} are all on the grid with 12,209 buses. The competition accepted small violations of the limits, and some teams used them for every plant and customer. On this grid, that is worth about as much as the whole gap in normal operation. Our plans keep all limits exactly.</p>
+</section>
+
+<section id="fair">
+<h2>Is this a fair comparison?</h2>
+<p>More than for the other two challenges, but still only in part. We compare how good the plans are, not how fast we found them.</p>
+<ul class="steps">
+<li><strong>There were two versions.</strong> We developed the first one on public scenarios from before the final. Then we fixed the program, downloaded the final and ran every scenario once. Its plan was better than any team’s in {{first_better}} of {{n}} scenarios. In most of the others, only teams that could switch lines off were ahead.</li>
+<li><strong>We knew these results when we built the second version.</strong> It can switch lines off too. We again developed it only on the earlier scenarios, and ran every scenario of the final once. But the choice of what to improve came from the results of the first version.</li>
+<li><strong>Some grids were new.</strong> Of the {{networks}} grids, {{fresh}} were not among the earlier scenarios. On them, the first version was better in {{first_fresh}} scenarios, the second in {{fresh_wins}}.</li>
+<li><strong>One scenario wasn’t new.</strong> It was also among the earlier public files, and we had run it once while we built the first version. Without it, our plan was better in {{without}}.</li>
+<li><strong>We kept to the rules.</strong> The time limit for normal operation was 5 minutes, and our plan never took longer.</li>
+<li><strong>We knew more.</strong> The final took place in 2021. The results of the trial events and papers of the teams are public today.</li>
+<li><strong>The computers were different.</strong> We used one processor with 48 cores, and most teams used six computers of the competition. Solve times can’t be compared.</li>
+</ul>
+</section>
+
+<p>Including normal operation, all contingency responses, reading the scenario and saving the plan, our median recorded time was {{typical_time}}. Of {{total}} scenarios, {{under_ten}} finished in less than ten minutes; the slowest took {{longest}}. The five-minute limit applies to normal operation, rather than this combined total.</p>
+
+<section id="accuracy">
+<h2>Who checked the plans?</h2>
+<p>The official evaluator of the competition accepted all {{n}} plans and computed the scores that we report here.</p>
+<div class="numbers">
+<div><span class="big">{{n}} of {{n}}</span><p>plans accepted by the official evaluator</p></div>
+<div><span class="big">{{checked}}</span><p>responses to failures checked, none with a violated limit</p></div>
+<div><span class="big">{{penalty}}</span><p>of the score is lost to penalties, in the median scenario</p></div>
+</div>
+</section>
+
+<section id="hardware">
+<h2>What hardware does it need?</h2>
+<p>Every scenario ran on all 48 cores of one AMD EPYC 9474F processor.</p>
+</section>
+
+<section id="limits">
+<h2>What are its limits?</h2>
+<p>The plans are good, but not proven to be the best. The solver doesn’t calculate how far a plan is from the best possible one. The final had 36 more scenarios on six grids from the industry. They aren’t public, so we couldn’t test them.</p>
+</section>
+
+<section id="times">
+<h2>All results</h2>
+{{results}}
+<p class="cap">Values are in dollars: the value of the plan for normal operation plus the average over all failures. Times are in seconds and include reading the scenario and saving the plan. The results of the teams come from the <a href="https://data.openei.org/submissions/6197">official data of Challenge 2</a>.</p>
+</section>

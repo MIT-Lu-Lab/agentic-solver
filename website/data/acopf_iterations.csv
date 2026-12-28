@@ -1,0 +1,10 @@
+change,cold,warm
+"Each load, up to 1%",49,14
+"Each load, up to 2%",50,18
+"Each load, up to 5%",47,17
+"Line limits, up to 2%",50,21
+"Two lines out",49,11
+"Two generators out",50,16
+"All loads 1% lower",47,34
+"All loads 2% lower",49,42
+"All loads 1% higher",50,40

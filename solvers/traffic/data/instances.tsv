@@ -1,0 +1,10 @@
+name	split	net	trips	toll	dist	ref_obj	flow
+SiouxFalls	dev	SiouxFalls/SiouxFalls_net.tntp	SiouxFalls/SiouxFalls_trips.tntp	0	0	4231335.287107440	SiouxFalls/SiouxFalls_flow.tntp
+Anaheim	dev	Anaheim/Anaheim_net.tntp	Anaheim/Anaheim_trips.tntp	0	0	1286032.171096032	Anaheim/Anaheim_flow.tntp
+Barcelona	dev	Barcelona/Barcelona_net.tntp	Barcelona/Barcelona_trips.tntp	0	0	1265654.92203176	Barcelona/Barcelona_flow.tntp
+Winnipeg	dev	Winnipeg/Winnipeg_net.tntp	Winnipeg/Winnipeg_trips.tntp	0	0	827911.494629963	Winnipeg/Winnipeg_flow.tntp
+ChicagoSketch	dev	Chicago-Sketch/ChicagoSketch_net.tntp	Chicago-Sketch/ChicagoSketch_trips.tntp	0.02	0.04	17313018.7387477	Chicago-Sketch/ChicagoSketch_flow.tntp
+ChicagoRegional	dev	chicago-regional/ChicagoRegional_net.tntp	chicago-regional/ChicagoRegional_trips.tntp	0.1	0.25	30792611.3864393	chicago-regional/ChicagoRegional_flow.tntp
+Philadelphia	heldout	Philadelphia/Philadelphia_net.tntp	Philadelphia/Philadelphia_trips.tntp	0.055	0		
+Berlin-Center	heldout	Berlin-Center/berlin-center_net.tntp	Berlin-Center/berlin-center_trips.tntp	0	0		
+Sydney	heldout	Sydney/Sydney_net.tntp	Sydney/Sydney_trips.tntp	0	0		

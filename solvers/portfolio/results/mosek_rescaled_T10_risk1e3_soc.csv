@@ -1,0 +1,3 @@
+instance,termination_status,solve_time,barrier_iterations,λ_bo,λ_impact,λ_risk
+20220103,OPTIMAL,12.403150062076747,34,1.0,1.0,0.001
+20230831,OPTIMAL,13.59443718509283,38,1.0,1.0,0.001

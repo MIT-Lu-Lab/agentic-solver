@@ -1,0 +1,124 @@
+<p class="first">Radiation therapy planning for cancer means choosing how to shape and aim each beam so the tumor receives the prescribed dose while nearby organs receive as little radiation as possible.</p>
+<p>We built a solver for this planning problem. <strong>It was {{main.speedup}} faster than CuClarabel on average across the {{main.n}} instances of a public benchmark.</strong> It solved all of them.</p>
+
+<section id="why">
+<h2>Why this matters</h2>
+<p>Imagine you’re a radiation oncologist. Your patient’s tumor curves around the spinal cord, as in the illustration above. How can you deliver the prescribed dose to the whole tumor while protecting the spinal cord?</p>
+<p>You mark the treatment area on the patient’s scans and set dose limits for nearby organs. A treatment planner uses software to choose the shape and strength of each beam. As you review the dose map together, you ask, “Can we reduce the dose to the spinal cord a little more?” The planner adjusts the goal, runs the calculation again and waits for the result.</p>
+<p>At Memorial Sloan Kettering Cancer Center (MSK), a system called <a href="https://doi.org/10.1287/inte.2021.1095">ECHO</a> automates much of this work. Even automated planning can require several rounds of optimization.</p>
+<p>We tested our solver on RadOptLIB, a collection of optimization problems drawn from real patient cases at MSK. On the largest instance, <strong>one round of optimization took seconds instead of minutes</strong>, including setup.</p>
+<div class="numbers">
+<div><span class="big">{{top_base}}</span><p>with CuClarabel</p></div>
+<div><span class="big">{{top_ours}}</span><p>with our solver on the same kind of GPU</p></div>
+</div>
+<p>When we changed the goals on that instance, our solver reused the previous solution and took just <strong>{{top_replan}}</strong>. At that speed, you and the planner could compare alternatives as you discuss them.</p>
+<p>Patients can wait days while their care team prepares and checks a treatment plan. We’re working with Dr. Masoud Zarepisheh at MSK to bring our solver into clinical practice. Our goal is for doctors to show patients a proposed plan during the same visit.</p>
+</section>
+
+<section id="solver">
+<h2>What is the solver?</h2>
+<div class="slab"><p class="big">We used a frontier AI model to build a GPU-based first-order method for radiation therapy planning.</p>
+<p>The method works on a smaller system that contains only the beam settings, and takes many quick steps.</p>
+<p>We implemented the method in Python and CUDA C++.</p></div>
+</section>
+
+<section id="structure">
+<h2>Where does the speed come from?</h2>
+<p>Each instance is a convex quadratic program. It assigns a penalty when the dose at a point in the body misses its target. The solver chooses beam settings to minimize these penalties while respecting the dose limits.</p>
+<p>Of the {{top_unknowns}} unknowns in the largest instance, only {{top_core}} describe the beams. The rest track how far the dose is from a goal. Once we know the beam settings, we can compute those values directly.</p>
+<figure>
+<div class="shrink">
+<div><h3>What a general solver sees</h3><svg viewBox="0 0 270 270" role="img" aria-label="A large square matrix with a thin gray diagonal line. A narrow blue border on the right and at the bottom.">
+<rect x="1" y="1" width="268" height="268" fill="none" stroke="var(--ink)" stroke-width="2"/><path d="M3 3L{{inner}} {{inner}}" stroke="var(--was)" stroke-width="4"/>
+<path fill="var(--now)" d="M{{inner}} 2H268V268H2V{{inner}}H{{inner}}Z"/></svg><p>One system for all unknowns. The gray line is the penalties, which do not touch each other. The blue border is the beam, which connects them.</p></div>
+<div><h3>What is left to solve</h3><svg viewBox="0 0 270 270" role="img" aria-label="The same square, now empty except for one small blue block in the corner.">
+<rect x="1" y="1" width="268" height="268" fill="none" stroke="var(--was)" stroke-width="2" stroke-dasharray="5 5"/><rect x="{{corner}}" y="{{corner}}" width="{{side}}" height="{{side}}" fill="var(--now)"/></svg><p>One small dense system for the beam alone.</p></div>
+</div>
+<figcaption>Figure 2. The unknowns of the largest instance, drawn to scale: {{top_unknowns}} on the left, {{top_core}} on the right.</figcaption>
+</figure>
+<ol class="steps">
+<li><strong>Read the structure from the numbers.</strong> The benchmark files do not say what an unknown means. The solver finds the ones that only measure a penalty and removes them without any approximation.</li>
+<li><strong>Solve the small system on the GPU.</strong> It fits into the memory of a single card, and dense matrices are what GPUs are best at.</li>
+<li><strong>Put everything back.</strong> At the end the solver computes the removed unknowns and a bound that shows how close the solution is to the best one.</li>
+</ol>
+<p>The small system also saves steps, because it tells the solver how all goals react to a change of the beam. On the {{main.n}} instances, {{steps_min}} to {{steps_max}} steps are enough.</p>
+</section>
+
+<section id="speed">
+<h2>How much faster is it?</h2>
+<p>We tested our solver and CuClarabel on the same GPU model, an <strong>NVIDIA H100</strong>.</p>
+<p>Between {{main.min}} and {{main.max}} faster than CuClarabel, and instances with many beam settings gain the most. The geometric mean is {{main.speedup}}. This includes the time that our solver needs to find the structure.</p>
+<figure>
+{{gaps}}
+<figcaption>Figure 3. Average solve times by the number of beam settings, setup included, on a logarithmic scale. The number of instances is in parentheses. Blue is our solver, gray is CuClarabel.</figcaption>
+</figure>
+<h3 id="others">How does it compare with other solvers?</h3>
+<p>We use CuClarabel as our baseline because it had the lowest geometric mean solve time among the eight alternatives across all {{main.n}} instances. One of them, cuPDQPx, has not been released yet. We tested a development version from November 2026.</p>
+<figure>
+{{lineup}}
+<figcaption>Figure 4. Geometric mean of the times on all {{main.n}} instances. An instance that is not solved counts as one hour, the time limit. HPR-QP and PDHCG do not count their setup.</figcaption>
+</figure>
+<p>On the largest instance, {{top_rival}} was the fastest alternative at about {{top_best}}, compared with {{top_base}} for CuClarabel and {{top_ours}} for our solver. cuPDQPx, HPR-QP and PDHCG take many cheap steps. That works on small instances, but within an hour they solved only {{main.cupdqpx-gpu.solved}}, {{main.hpr-qp-gpu.solved}} and {{main.pdhcg-gpu.solved}} of the {{main.n}}.</p>
+<p>Even if we compare against the fastest alternative on each instance, our solver is {{main.best}} faster on average and at least {{main.best_min}} faster on every instance.</p>
+<h3 id="cpu">How fast is the CPU version?</h3>
+<p>The CPU version also solved all 142 instances. On 32 cores of AMD EPYC 7513 processors, it took {{cpu_gpu}} times as long as the GPU version on average.</p>
+<p>We compared it with four other CPU solvers on the same instances and the same kind of processor, also with 32 cores. On average, our solver was <strong>{{cpu.speedup}} faster</strong> than {{cpu.rival}}, the fastest of the four. Here are the times for the largest instance.</p>
+<div class="numbers">
+<div><span class="big">{{top_ours}}</span><p>our solver on one GPU</p></div>
+<div><span class="big">{{top_cpu}}</span><p>our solver on 32 CPU cores</p></div>
+<div><span class="big">{{top_cpu_base}}</span><p>{{top_cpu_rival}} on the same kind of CPU, the fastest of the others</p></div>
+</div>
+<p>Only our solver finished all {{cpu.n}} instances within the time limit.</p>
+<figure>
+{{cores}}
+<figcaption>Figure 5. Geometric mean of the times on all {{cpu.n}} instances on CPUs, where an unsolved instance counts as one hour. All solvers used 32 cores of AMD EPYC 7513 processors.</figcaption>
+</figure>
+</section>
+
+<section id="correct">
+<h2>Are the solutions correct?</h2>
+<h3 id="coverage">Did it solve every instance?</h3>
+<p>Yes. Our solver solved all 142 instances in RadOptLIB.</p>
+<div class="numbers">
+<div><span class="big">142 of 142</span><p>benchmark instances solved to a tolerance of 1e-8</p></div>
+<div><span class="big">{{median}}</span><p>median solve time over all of them, including setup</p></div>
+<div><span class="big">{{longest}}</span><p>longest solve time, including setup</p></div>
+</div>
+<h3 id="accuracy">How accurate are the solutions?</h3>
+<p>The benchmark comes with its own judge. Its code takes a solution of the original instance and measures four errors: how far limits are exceeded, how large the gap to a bound is, and two that tell whether the bound itself holds. A solution counts only if all four are at most 1e-8. All our solutions passed, on the GPU and on the CPU. The solutions of the other solvers were not kept. For them we rely on their own report that they reached the tolerance, and we count an instance as solved only if the objective value agrees with ours to 1e-6 or better.</p>
+</section>
+
+<section id="again">
+<h2>What if the inputs change?</h2>
+<p>When a planner adjusts a dose limit or gives one goal more weight, the solver can start from the previous beam settings. On 12 instances with small changes, this warm start was 2.0 to 3.2 times faster than starting from scratch.</p>
+<figure>
+{{replan.pairs}}
+<figcaption>Figure 6. Time for a new solution after a change, on three of the 12 instances. We measured this on another machine with the same GPU model.</figcaption>
+</figure>
+</section>
+
+<section id="setup">
+<h2>How did we test it?</h2>
+<h3 id="benchmark">How representative is the benchmark?</h3>
+<p>RadOptLIB contains 142 instances from MSK’s treatment planning system. The solver receives the equations and numerical data for each instance. We developed the solver on this benchmark. All 142 instances ran with the same settings.</p>
+<h3 id="hardware">What hardware does it need?</h3>
+<p>The solver runs on a GPU or a CPU. We tested our GPU version and CuClarabel on an NVIDIA H100 with 80 GB of memory. Our solver used about 1 GB for the smallest instances and 40 GB for the largest. For the <a href="#cpu">comparison without a GPU</a>, all solvers used 32 cores of AMD EPYC 7513 processors.</p>
+<h3 id="runs">How did we measure solve time?</h3>
+<p>Our comparison with CuClarabel includes setup for both solvers and excludes reading the file. We ran our solver in three separate processes and report the median of nine solves and three setups, on the GPU and on the CPU.</p>
+<p>Every other solver ran once per instance, on the same GPU model or the same processor model, with the same tolerance of 1e-8 and a time limit of one hour.</p>
+<p>The times are the ones that the solvers report. SCS, Clarabel, Gurobi, Warm-IP and cuPDQPx include their setup. HPR-QP and PDHCG do not, which favors them. Gurobi uses its barrier method without presolve, which works slightly better here.</p>
+</section>
+
+<section id="limits">
+<h2>What can we expect in practice?</h2>
+<p>Imagine a patient asking, “Could we lower the dose to my spinal cord?” The planner could adjust the dose limit, and the doctor could show the patient both dose maps side by side and explain how well each plan covers the tumor.</p>
+<p>On our largest instance, recalculating the beam settings took just {{top_replan}}. Our goal is for patients to see a proposed treatment plan and discuss changes with their doctor <strong>in real time, during the same visit.</strong></p>
+</section>
+
+<section id="times">
+<h2>All solve times</h2>
+{{times}}
+<p class="cap">Table 1. Times in seconds with setup. Decisions are the unknowns that are left. The last column was measured on 32 cores of AMD EPYC 7513 processors. The instances are from <a href="https://doi.org/10.7910/DVN/W38OB6">RadOptLIB 1.0</a> (CC BY 4.0).</p>
+{{others}}
+<p class="cap">Table 2. Times of the other solvers in seconds, as they report them. The limit was one hour.</p>
+</section>

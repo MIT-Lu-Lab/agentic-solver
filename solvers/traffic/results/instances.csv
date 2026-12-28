@@ -1,0 +1,10 @@
+instance,split,n_vars,n_cons,nnz,source
+SiouxFalls,dev,1824,576,3648,TransportationNetworks SiouxFalls/SiouxFalls_net.tntp
+Anaheim,dev,34732,15808,69464,TransportationNetworks Anaheim/Anaheim_net.tntp
+Barcelona,dev,244634,98940,489268,TransportationNetworks Barcelona/Barcelona_net.tntp
+Winnipeg,dev,382860,142020,765720,TransportationNetworks Winnipeg/Winnipeg_net.tntp
+ChicagoSketch,dev,1138700,360138,2277400,TransportationNetworks Chicago-Sketch/ChicagoSketch_net.tntp
+ChicagoRegional,dev,69100878,22991122,138201756,TransportationNetworks chicago-regional/ChicagoRegional_net.tntp
+Philadelphia,heldout,59564467,19936221,119128934,TransportationNetworks Philadelphia/Philadelphia_net.tntp
+Berlin-Center,heldout,24545240,11228565,49090480,TransportationNetworks Berlin-Center/berlin-center_net.tntp
+Sydney,heldout,245509403,107849041,491018806,TransportationNetworks Sydney/Sydney_net.tntp

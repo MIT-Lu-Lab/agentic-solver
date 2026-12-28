@@ -1,0 +1,348 @@
+{
+  "pglib": {
+    "authors": "Sogol Babaeinejadsarookolaee, Adam Birchfield, Richard D. Christie, Carleton Coffrin, Christopher DeMarco et al.",
+    "title": "The Power Grid Library for Benchmarking AC Optimal Power Flow Algorithms",
+    "where": "arXiv:1908.02788, 2019",
+    "url": "https://arxiv.org/abs/1908.02788"
+  },
+  "madnlp": {
+    "authors": "Sungho Shin, Mihai Anitescu and François Pacaud",
+    "title": "Accelerating Optimal Power Flow with GPUs: SIMD Abstraction of Nonlinear Programs and Condensed-Space Interior-Point Methods",
+    "where": "Electric Power Systems Research 236, 110651, 2024",
+    "url": "https://arxiv.org/abs/2307.16830"
+  },
+  "ipopt": {
+    "authors": "Andreas Wächter and Lorenz T. Biegler",
+    "title": "On the Implementation of an Interior-Point Filter Line-Search Algorithm for Large-Scale Nonlinear Programming",
+    "where": "Mathematical Programming 106(1), 25–57, 2006",
+    "url": "https://doi.org/10.1007/s10107-004-0559-y"
+  },
+  "ma27": {
+    "authors": "Iain S. Duff and John K. Reid",
+    "title": "The Multifrontal Solution of Indefinite Sparse Symmetric Linear Equations",
+    "where": "ACM Transactions on Mathematical Software 9(3), 302–325, 1983",
+    "url": "https://doi.org/10.1145/356044.356047"
+  },
+  "mumps": {
+    "authors": "Patrick R. Amestoy, Iain S. Duff, Jean-Yves L’Excellent and Jacko Koster",
+    "title": "A Fully Asynchronous Multifrontal Solver Using Distributed Dynamic Scheduling",
+    "where": "SIAM Journal on Matrix Analysis and Applications 23(1), 15–41, 2001",
+    "url": "https://doi.org/10.1137/S0895479899358194"
+  },
+  "gurobi": {
+    "authors": "Gurobi Optimization, LLC",
+    "title": "Gurobi Optimizer Reference Manual",
+    "where": "2026",
+    "url": "https://www.gurobi.com"
+  },
+  "mosek": {
+    "authors": "MOSEK ApS",
+    "title": "MOSEK Optimizer API for Python. Version 11.2",
+    "where": "2026",
+    "url": "https://docs.mosek.com/11.2/pythonapi/index.html"
+  },
+  "ucjl": {
+    "authors": "Alinson S. Xavier, Aleksandr M. Kazachkov, Ogün Yurdakul, Jun He and Feng Qiu",
+    "title": "UnitCommitment.jl: A Julia/JuMP Optimization Package for Security-Constrained Unit Commitment. Version 0.4",
+    "where": "Zenodo, 2024",
+    "url": "https://doi.org/10.5281/zenodo.4269874"
+  },
+  "dantzig": {
+    "authors": "George B. Dantzig and Philip Wolfe",
+    "title": "Decomposition Principle for Linear Programs",
+    "where": "Operations Research 8(1), 101–111, 1960",
+    "url": "https://doi.org/10.1287/opre.8.1.101"
+  },
+  "muckstadt": {
+    "authors": "John A. Muckstadt and Sherri A. Koenig",
+    "title": "An Application of Lagrangian Relaxation to Scheduling in Power-Generation Systems",
+    "where": "Operations Research 25(3), 387–403, 1977",
+    "url": "https://doi.org/10.1287/opre.25.3.387"
+  },
+  "ferc": {
+    "authors": "Eric Krall, Michael Higgins and Richard P. O’Neill",
+    "title": "RTO Unit Commitment Test System",
+    "where": "Federal Energy Regulatory Commission, 2012"
+  },
+  "knueven": {
+    "authors": "Bernard Knueven, James Ostrowski and Jean-Paul Watson",
+    "title": "On Mixed-Integer Programming Formulations for the Unit Commitment Problem",
+    "where": "INFORMS Journal on Computing, 2020",
+    "url": "https://doi.org/10.1287/ijoc.2019.0944"
+  },
+  "rts": {
+    "authors": "Clayton Barrows, Eugene Preston, Andrea Staid, Gord Stephen, Jean-Paul Watson et al.",
+    "title": "The IEEE Reliability Test System: A Proposed 2019 Update",
+    "where": "IEEE Transactions on Power Systems 35(1), 119–127, 2020",
+    "url": "https://doi.org/10.1109/TPWRS.2019.2925557"
+  },
+  "tejada": {
+    "authors": "Diego A. Tejada-Arango, Sara Lumbreras, Pedro Sanchez-Martin and Andres Ramos",
+    "title": "Which Unit-Commitment Formulation is Best? A Comparison Framework",
+    "where": "IEEE Transactions on Power Systems 35(4), 2926–2936, 2020",
+    "url": "https://doi.org/10.1109/TPWRS.2019.2962024"
+  },
+  "beasley": {
+    "authors": "J. E. Beasley",
+    "title": "OR-Library: Distributing Test Problems by Electronic Mail",
+    "where": "Journal of the Operational Research Society 41(11), 1069–1072, 1990",
+    "url": "https://doi.org/10.1057/jors.1990.166"
+  },
+  "frangioni": {
+    "authors": "Antonio Frangioni and Claudio Gentile",
+    "title": "Solving Nonlinear Single-Unit Commitment Problems with Ramping Constraints",
+    "where": "Operations Research 54(4), 767–775, 2006",
+    "url": "https://doi.org/10.1287/opre.1060.0309"
+  },
+  "matpower": {
+    "authors": "Ray D. Zimmerman, Carlos E. Murillo-Sánchez and Robert J. Thomas",
+    "title": "MATPOWER: Steady-State Operations, Planning, and Analysis Tools for Power Systems Research and Education",
+    "where": "IEEE Transactions on Power Systems 26(1), 12–19, 2011",
+    "url": "https://doi.org/10.1109/TPWRS.2010.2051168"
+  },
+  "josz": {
+    "authors": "Cédric Josz, Stéphane Fliscounakis, Jean Maeght and Patrick Panciatici",
+    "title": "AC Power Flow Data in MATPOWER and QCQP Format: iTesla, RTE Snapshots, and PEGASE",
+    "where": "arXiv:1603.01533, 2016",
+    "url": "https://arxiv.org/abs/1603.01533"
+  },
+  "fliscounakis": {
+    "authors": "Stéphane Fliscounakis, Patrick Panciatici, Florin Capitanescu and Louis Wehenkel",
+    "title": "Contingency Ranking With Respect to Overloads in Very Large Power Systems Taking Into Account Uncertainty, Preventive, and Corrective Actions",
+    "where": "IEEE Transactions on Power Systems 28(4), 4909–4917, 2013",
+    "url": "https://doi.org/10.1109/TPWRS.2013.2251015"
+  },
+  "pstca": {
+    "authors": "University of Washington, Department of Electrical Engineering",
+    "title": "Power Systems Test Case Archive",
+    "where": "Website",
+    "url": "https://labs.ece.uw.edu/pstca/"
+  },
+  "flashfolio": {
+    "authors": "Yilun Jiang, Haihao Lu, Zedong Peng and Jinwen Yang",
+    "title": "FlashFolio: A GPU-Accelerated Solver for Portfolio Optimization",
+    "where": "arXiv:2604.22625, 2026",
+    "url": "https://arxiv.org/abs/2604.22625"
+  },
+  "clarabel": {
+    "authors": "Paul J. Goulart and Yuwen Chen",
+    "title": "Clarabel: An Interior-Point Solver for Conic Programs with Quadratic Objectives",
+    "where": "arXiv:2405.12762, 2024",
+    "url": "https://arxiv.org/abs/2405.12762"
+  },
+  "cuclarabel": {
+    "authors": "Yuwen Chen, Danny Tse, Parth Nobel, Paul Goulart and Stephen Boyd",
+    "title": "CuClarabel: GPU Acceleration for a Conic Optimization Solver",
+    "where": "arXiv:2412.19027, 2024",
+    "url": "https://arxiv.org/abs/2412.19027"
+  },
+  "scs": {
+    "authors": "Brendan O’Donoghue, Eric Chu, Neal Parikh and Stephen Boyd",
+    "title": "Conic Optimization via Operator Splitting and Homogeneous Self-Dual Embedding",
+    "where": "Journal of Optimization Theory and Applications 169(3), 1042–1068, 2016",
+    "url": "https://doi.org/10.1007/s10957-016-0892-3"
+  },
+  "scs3": {
+    "authors": "Brendan O’Donoghue",
+    "title": "Operator Splitting for a Homogeneous Embedding of the Linear Complementarity Problem",
+    "where": "SIAM Journal on Optimization 31(3), 1999–2023, 2021",
+    "url": "https://doi.org/10.1137/20M1366307"
+  },
+  "tinympc": {
+    "authors": "Khai Nguyen, Sam Schoedel, Anoushka Alavilli, Brian Plancher and Zachary Manchester",
+    "title": "TinyMPC: Model-Predictive Control on Resource-Constrained Microcontrollers",
+    "where": "IEEE International Conference on Robotics and Automation (ICRA), 2024",
+    "url": "https://doi.org/10.1109/ICRA57147.2024.10610987"
+  },
+  "conic": {
+    "authors": "Ishaan Mahajan, Khai Nguyen, Sam Schoedel, Elakhya Nedumaran, Moises Mata, Brian Plancher and Zachary Manchester",
+    "title": "Code Generation and Conic Constraints for Model-Predictive Control on Microcontrollers with Conic-TinyMPC",
+    "where": "arXiv:2403.18149, 2024",
+    "url": "https://arxiv.org/abs/2403.18149"
+  },
+  "altro": {
+    "authors": "Brian E. Jackson, Tarun Punnoose, Daniel Neamati, Kevin Tracy, Rianna Jitosho and Zachary Manchester",
+    "title": "ALTRO-C: A Fast Solver for Conic Model-Predictive Control",
+    "where": "IEEE International Conference on Robotics and Automation (ICRA), 7357–7364, 2021",
+    "url": "https://doi.org/10.1109/ICRA48506.2021.9561438"
+  },
+  "daqp": {
+    "authors": "Daniel Arnström, Alberto Bemporad and Daniel Axehill",
+    "title": "A Dual Active-Set Solver for Embedded Quadratic Programming Using Recursive LDL<sup>T</sup> Updates",
+    "where": "IEEE Transactions on Automatic Control 67(8), 4362–4369, 2022",
+    "url": "https://doi.org/10.1109/TAC.2022.3176430"
+  },
+  "ecos": {
+    "authors": "Alexander Domahidi, Eric Chu and Stephen Boyd",
+    "title": "ECOS: An SOCP Solver for Embedded Systems",
+    "where": "European Control Conference (ECC), 3071–3076, 2013",
+    "url": "https://doi.org/10.23919/ECC.2013.6669541"
+  },
+  "hpipm": {
+    "authors": "Gianluca Frison and Moritz Diehl",
+    "title": "HPIPM: A High-Performance Quadratic Programming Framework for Model Predictive Control",
+    "where": "IFAC-PapersOnLine 53(2), 6563–6569, 2020",
+    "url": "https://doi.org/10.1016/j.ifacol.2020.12.073"
+  },
+  "osqp": {
+    "authors": "Bartolomeo Stellato, Goran Banjac, Paul Goulart, Alberto Bemporad and Stephen Boyd",
+    "title": "OSQP: An Operator Splitting Solver for Quadratic Programs",
+    "where": "Mathematical Programming Computation 12(4), 637–672, 2020",
+    "url": "https://doi.org/10.1007/s12532-020-00179-2"
+  },
+  "piqp": {
+    "authors": "Roland Schwan, Yuning Jiang, Daniel Kuhn and Colin N. Jones",
+    "title": "PIQP: A Proximal Interior-Point Quadratic Programming Solver",
+    "where": "IEEE Conference on Decision and Control (CDC), 1088–1093, 2023",
+    "url": "https://doi.org/10.1109/CDC49753.2023.10383915"
+  },
+  "qoco": {
+    "authors": "Govind M. Chari and Behçet Açıkmeşe",
+    "title": "QOCO: A Quadratic Objective Conic Optimizer with Custom Solver Generation",
+    "where": "Mathematical Programming Computation 18(4), 951–997, 2026",
+    "url": "https://doi.org/10.1007/s12532-026-00311-8"
+  },
+  "qpoases": {
+    "authors": "Hans Joachim Ferreau, Christian Kirches, Andreas Potschka, Hans Georg Bock and Moritz Diehl",
+    "title": "qpOASES: A Parametric Active-Set Algorithm for Quadratic Programming",
+    "where": "Mathematical Programming Computation 6(4), 327–363, 2014",
+    "url": "https://doi.org/10.1007/s12532-014-0071-1"
+  },
+  "radoptlib": {
+    "authors": "Gourav Jhanwar, Mojtaba Tefagh and Masoud Zarepisheh",
+    "title": "RadOptLIB: A Library of Optimization Problem Instances from Radiotherapy Treatment Planning. Version 1.0",
+    "where": "Harvard Dataverse, 2026",
+    "url": "https://doi.org/10.7910/DVN/W38OB6"
+  },
+  "echo": {
+    "authors": "Masoud Zarepisheh, Linda Hong, Ying Zhou, Qijie Huang, Jie Yang et al.",
+    "title": "Automated and Clinically Optimal Treatment Planning for Cancer Radiotherapy",
+    "where": "INFORMS Journal on Applied Analytics 52(1), 69–89, 2022",
+    "url": "https://doi.org/10.1287/inte.2021.1095"
+  },
+  "hprqp": {
+    "authors": "Kaihuang Chen, Defeng Sun, Yancheng Yuan, Guojun Zhang and Xinyuan Zhao",
+    "title": "HPR-QP: A Dual Halpern Peaceman–Rachford Method for Solving Large-Scale Convex Composite Quadratic Programming",
+    "where": "arXiv:2507.02470, 2025",
+    "url": "https://arxiv.org/abs/2507.02470"
+  },
+  "pdhcg": {
+    "authors": "Yicheng Huang, Wanyu Zhang, Hongpei Li, Dongdong Ge, Huikang Liu and Yinyu Ye",
+    "title": "Restarted Primal-Dual Hybrid Conjugate Gradient Method for Large-Scale Quadratic Programming",
+    "where": "arXiv:2405.16160, 2024",
+    "url": "https://arxiv.org/abs/2405.16160"
+  },
+  "pdhcg3": {
+    "authors": "Hongpei Li, Yicheng Huang, Huikang Liu, Dongdong Ge and Yinyu Ye",
+    "title": "GPU-Accelerated Conic Quadratic Programming with Local Linear Convergence under Strict Complementarity",
+    "where": "arXiv:2608.09159, 2026",
+    "url": "https://arxiv.org/abs/2608.09159"
+  },
+  "warmip": {
+    "authors": "Babak Aslani, Mojtaba Tefagh, Gourav Jhanwar and Masoud Zarepisheh",
+    "title": "Warm-IP: A Path-Following ADMM Warm Start for Interior-Point Quadratic Programming",
+    "where": "arXiv:2610.13805, 2026",
+    "url": "https://arxiv.org/abs/2610.13805"
+  },
+  "godata1": {
+    "authors": "Stephen Elbert, Jesse Holzer, Arun Veeramany, Kory Hedman, Hans Mittelmann et al.",
+    "title": "ARPA-E Grid Optimization (GO) Competition Challenge 1",
+    "where": "Open Energy Data Initiative, 2024",
+    "url": "https://doi.org/10.25984/2437761"
+  },
+  "aravena": {
+    "authors": "Ignacio Aravena, Daniel K. Molzahn, Shixuan Zhang, Cosmin G. Petra, Frank E. Curtis et al.",
+    "title": "Recent Developments in Security-Constrained AC Optimal Power Flow: Overview of Challenge 1 in the ARPA-E Grid Optimization Competition",
+    "where": "Operations Research 71(6), 1997–2014, 2023",
+    "url": "https://doi.org/10.1287/opre.2022.0315"
+  },
+  "godata2": {
+    "authors": "Stephen Elbert, Jesse Holzer, Arun Veeramany, Carleton Coffrin, Christopher DeMarco et al.",
+    "title": "ARPA-E Grid Optimization (GO) Competition Challenge 2",
+    "where": "Open Energy Data Initiative, 2024",
+    "url": "https://doi.org/10.25984/2448433"
+  },
+  "godata3": {
+    "authors": "Stephen Elbert, Jesse Holzer, Arun Veeramany, Richard O’Neill, Hans Mittelmann et al.",
+    "title": "ARPA-E Grid Optimization (GO) Competition Challenge 3",
+    "where": "Open Energy Data Initiative, 2024",
+    "url": "https://doi.org/10.25984/2426334"
+  },
+  "holzer": {
+    "authors": "Jesse T. Holzer, Stephen Elbert, Hans Mittelmann, Richard O’Neill and HyungSeon Oh",
+    "title": "GO Competition Challenge 3: Problem, Solvers, and Solution Analysis",
+    "where": "arXiv:2411.12033, 2024",
+    "url": "https://arxiv.org/abs/2411.12033"
+  },
+  "tntp": {
+    "authors": "Transportation Networks for Research Core Team",
+    "title": "Transportation Networks for Research",
+    "where": "GitHub, accessed December 28, 2026",
+    "url": "https://github.com/bstabler/TransportationNetworks"
+  },
+  "jahn": {
+    "authors": "Olaf Jahn, Rolf H. Möhring, Andreas S. Schulz and Nicolás E. Stier-Moses",
+    "title": "System-Optimal Routing of Traffic Flows with User Constraints in Networks with Congestion",
+    "where": "Operations Research 53(4), 600–616, 2005",
+    "url": "https://doi.org/10.1287/opre.1040.0197"
+  },
+  "beckmann": {
+    "authors": "Martin J. Beckmann, C. B. McGuire and Christopher B. Winsten",
+    "title": "Studies in the Economics of Transportation",
+    "where": "Yale University Press, 1956"
+  },
+  "opentnm": {
+    "authors": "Yu (Marco) Nie and Jun Xie",
+    "title": "Open-TNM: Open Toolkit of Network Modeling",
+    "where": "GitHub, 2023",
+    "url": "https://github.com/junxie016/open-TNM"
+  },
+  "greedy": {
+    "authors": "Jun Xie, Yu (Marco) Nie and Xiaobo Liu",
+    "title": "A Greedy Path-Based Algorithm for Traffic Assignment",
+    "where": "Transportation Research Record 2672(48), 36–44, 2018",
+    "url": "https://doi.org/10.1177/0361198118774236"
+  },
+  "tapb": {
+    "authors": "Stephen D. Boyles, Rishabh Thakkar and Karthik Velayutham",
+    "title": "tap-b: C Implementation of Algorithm B",
+    "where": "GitHub",
+    "url": "https://github.com/spartalab/tap-b"
+  },
+  "dial": {
+    "authors": "Robert B. Dial",
+    "title": "A Path-Based User-Equilibrium Traffic Assignment Algorithm That Obviates Path Storage and Enumeration",
+    "where": "Transportation Research Part B 40(10), 917–936, 2006",
+    "url": "https://doi.org/10.1016/j.trb.2006.02.008"
+  },
+  "task": {
+    "authors": "Olga Perederieieva, Matthias Ehrgott, Andrea Raith and Judith Y. T. Wang",
+    "title": "A Framework for and Empirical Study of Algorithms for Traffic Assignment",
+    "where": "Computers &amp; Operations Research 54, 90–107, 2015",
+    "url": "https://doi.org/10.1016/j.cor.2014.08.024"
+  },
+  "tapas": {
+    "authors": "Hillel Bar-Gera",
+    "title": "Traffic Assignment by Paired Alternative Segments",
+    "where": "Transportation Research Part B 44(8–9), 1022–1046, 2010",
+    "url": "https://doi.org/10.1016/j.trb.2009.11.004"
+  },
+  "itapas": {
+    "authors": "Jun Xie and Chi Xie",
+    "title": "New Insights and Improvements of Using Paired Alternative Segments for Traffic Assignment",
+    "where": "Transportation Research Part B 93, 406–424, 2016",
+    "url": "https://doi.org/10.1016/j.trb.2016.08.009"
+  },
+  "bfw": {
+    "authors": "Maria Mitradjieva and Per Olov Lindberg",
+    "title": "The Stiff Is Moving: Conjugate Direction Frank-Wolfe Methods with Applications to Traffic Assignment",
+    "where": "Transportation Science 47(2), 280–293, 2013",
+    "url": "https://doi.org/10.1287/trsc.1120.0409"
+  },
+  "cch": {
+    "authors": "Julian Dibbelt, Ben Strasser and Dorothea Wagner",
+    "title": "Customizable Contraction Hierarchies",
+    "where": "ACM Journal of Experimental Algorithmics 21, 1–49, 2016",
+    "url": "https://doi.org/10.1145/2886843"
+  }
+}

@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+*.o
+*.so
+*.lic
+*.pem
+.env
+data/raw/
+logs/
+# third-party code, datasets, binaries, solution dumps
+third_party
+data/raw/
+data/ref/
+bin/
+out
+*.bin
+*.flow
+perf.data*
+core.[0-9]*

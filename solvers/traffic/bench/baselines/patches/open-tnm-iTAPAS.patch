@@ -1,0 +1,183 @@
+--- a/TNM_Algorithm.cpp
++++ b/TNM_Algorithm.cpp
+@@ -191,7 +191,7 @@
+ 
+ bool TNM_TAP::Terminate()
+ {
+-	return ReachAccuracy() || ReachMaxIter() || ReachError() || ReachUser();
++	return ReachAccuracy() || ReachMaxIter() || ReachError() || ReachUser() || bench_timeout();
+ }
+ 
+ TERMFLAGS TNM_TAP::TerminationType()
+@@ -922,6 +922,34 @@
+ 
+ }
+ 
++// port: export the origin flows of the current solution (benchmark format, kind 1)
++void TAP_iTAPAS::DumpOriginFlows()
++{
++	FILE *f = bench_dump_open(convIndicator, curIter, 1, network->numOfLink);
++	if (!f) return;
++	for (int i = 0; i < network->numOfOrigin; i++)
++	{
++		TNM_SORIGIN *org = network->originVector[i];
++		vector<int> id;
++		vector<double> fl;
++		for (size_t k = 0; k < org->obLinkVector.size(); k++)
++		{
++			ORGLINK *o = org->obLinkVector[k];
++			if (o->oFlow == 0) continue;
++			id.push_back(o->linkPtr->id - 1);
++			fl.push_back(o->oFlow);
++		}
++		int h[2] = {org->origin->id, (int) id.size()};
++		fwrite(h, 4, 2, f);
++		if (!id.empty())
++		{
++			fwrite(&id[0], 4, id.size(), f);
++			fwrite(&fl[0], 8, fl.size(), f);
++		}
++	}
++	bench_dump_close(f);
++}
++
+ void TAP_iTAPAS::PrepareLogFile()
+ {
+ 	string logFileName;
+@@ -1194,7 +1222,10 @@
+ 
+ 	//updateLinkFlow();
+ 	ComputeOFV();
++	bench_gap_begin();
+ 	convIndicator = RelativeGap();
++	bench_gap_end();
++	if (bench_reached(convIndicator)) DumpOriginFlows();
+ 
+ 	//to collect the PAS information
+ 	PasInfo* pi = new PasInfo;
+--- a/TNM_Net.cpp
++++ b/TNM_Net.cpp
+@@ -460,6 +460,8 @@
+ 	
+ }
+ 
++#include "bpr_pow.h" // port
++
+ bool TNM_BPRLK::Initialize(const LINK_VALCONTAINER cont)
+ {
+ 	if (cont.par.size()==2) //in general this is not in use.
+@@ -473,7 +475,7 @@
+ floatType TNM_BPRLK::GetCost_()
+ {
+ 	if(volume <= 0.0) return fft;
+-	else             return fft*(1.0 + alpha * pow(volume/capacity,beta));
++	else             return fft*(1.0 + alpha * bpr_pow(volume/capacity,beta));
+ 	
+ //	return fft*(1.0 + 0.15 * powf(volume/capacity,4));
+ }
+@@ -481,22 +483,22 @@
+ floatType TNM_BPRLK::GetDerCost_()
+ {
+ 	if (volume<= 0.0) return 0.0;
+-	else return (fabs(beta - 0) < 1e-6? 0: fft* alpha * beta * pow(volume/capacity, beta-1)/capacity);
+-	//return fft* alpha * beta * pow(volume/capacity, beta-1.0)/capacity;
+-	//return fft* 0.6 * pow(volume/capacity, 3)/capacity;
++	else return (fabs(beta - 0) < 1e-6? 0: fft* alpha * beta * bpr_pow(volume/capacity, beta-1)/capacity);
++	//return fft* alpha * beta * bpr_pow(volume/capacity, beta-1.0)/capacity;
++	//return fft* 0.6 * bpr_pow(volume/capacity, 3)/capacity;
+ }
+ 
+ floatType TNM_BPRLK::GetIntCost_()
+ {
+ 	if(volume <= 0.0) return 0.0;
+-	else              return fft*volume *(1.0 + alpha * pow(volume/capacity, beta)/(beta+1));
+-	//return fft*volume *(1.0 + 0.15 * pow(volume/capacity, 4)/(5.0));
++	else              return fft*volume *(1.0 + alpha * bpr_pow(volume/capacity, beta)/(beta+1));
++	//return fft*volume *(1.0 + 0.15 * bpr_pow(volume/capacity, 4)/(5.0));
+ }
+ 
+ floatType TNM_BPRLK::GetDer2Cost_()
+ {
+ 	if(volume<=0.0) return 0.0;
+-	else            return (fabs(beta - 1) < 1e-6? 0.0: fft * alpha * beta * (beta - 1) * pow(volume/capacity,beta - 2) /(capacity * capacity));
++	else            return (fabs(beta - 1) < 1e-6? 0.0: fft * alpha * beta * (beta - 1) * bpr_pow(volume/capacity,beta - 2) /(capacity * capacity));
+ }
+ 
+ TNM_SPATH::TNM_SPATH()
+@@ -1714,16 +1716,8 @@
+ 					lval.tail     = CatchNodePtr(tail, true);
+ 					lval.head     = CatchNodePtr(head, true);
+ 					
+-					if(fft> 0)
+-					{
+-						lval.length = len;
+-						lval.ffs    = lval.length * 60 /fft/linkCostScalar;
+-					}
+-					else
+-					{
+-						lval.length = len;
+-						lval.ffs    = 25.0;
+-					}
++					lval.length = len; // port: fft is set directly below (length / speed is 0/0 for length 0)
++					lval.ffs    = 25.0;
+ 					
+ 					//check if the link uses special types.
+ 					TNM_LINKTYPE tltype;				
+@@ -1747,7 +1741,7 @@
+ 					lval.capacity  = cap;	
+ 					TNM_SLINK *link =CreateNewLink(lval);
+ 					if(link == NULL) return 4;
+-					if(fft == 0) link->fft=fft;
++					link->fft = fft * linkCostScalar / 60; link->cost = link->fft; // port: same value as length/ffs
+ 					TNM_FromString<floatType>(link->cost, words[8], std::dec); //read in toll into cost, note that this is only temperary.
+ 					TNM_FromString<floatType>(link->toll, words[8], std::dec);//now read toll into the permanet cost. 
+ 					//set toll type.
+--- a/TNM_utility.cpp
++++ b/TNM_utility.cpp
+@@ -97,11 +97,7 @@
+ 
+ string GetSourcePath()
+ {
+-	CString a = getcwd(NULL, 0);
+-
+-	a.Replace("\\","\\\\");
+-	string b=a.GetString();
+-	for (int i=1;i<=2;i++) b=b.substr(0,b.find_last_of("\\\\")-1);
++	string b; // port: CString version removed, the function is never called
+ 	return b;
+ }
+ 
+@@ -313,7 +309,7 @@
+ }
+ bool TNM_MyDateTime::Initialize(time_t t)
+ {    
+-    if(localtime_s(&m_tm, &t) !=0)   
++    if(localtime_r(&t, &m_tm) == NULL)   
+     {
+         cout<<"\tFailed to initialize MyDateTime object."<<endl;
+         return false;
+--- a/header/TNM_Algorithm.h
++++ b/header/TNM_Algorithm.h
+@@ -674,6 +674,7 @@
+ 	void ReportPasInfo(ofstream& out);
+ 	void ReportCycleInfo(ofstream& out);
+ 	void PrepareLogFile();
++	void DumpOriginFlows(); // port
+ 
+ 	//methods for proportionality
+ 	virtual void PostProcess();
+--- a/header/TNM_Net.h
++++ b/header/TNM_Net.h
+@@ -196,10 +196,10 @@
+ 	virtual bool		Initialize(const LINK_VALCONTAINER cont); //the first of cont.par is given to alpha, the other is given to beta.
+ 	//void                SetAlpha
+ 	floatType  GetAlpha() {return alpha;}
+-	int  GetPower()  {return beta;}
++	floatType  GetPower()  {return beta;}
+ protected:
+ 	floatType			alpha; //parameters to define speed-flow relationship.
+-	int			beta;
++	floatType	beta; // port: was int, wrong for networks with non-integer powers
+ 	virtual floatType   GetCost_();
+ 	virtual floatType   GetDerCost_();
+ 	virtual floatType   GetIntCost_();

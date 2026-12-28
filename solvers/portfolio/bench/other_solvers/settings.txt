@@ -1,0 +1,19 @@
+clarabel multi --unit n --set direct_solve_method=qdldl
+clarabel multi --unit n --threads 8 --set direct_solve_method=faer
+clarabel single --unit 1 --threads 1 --set direct_solve_method=faer
+clarabel single --unit n --threads 1 --set direct_solve_method=faer
+gurobi multi --unit 1 --tol 1e-6 --threads 32
+gurobi multi --unit n --tol 1e-6 --threads 16
+gurobi single --unit 1 --tol 1e-6 --threads 4
+gurobi single --unit 1 --tol 1e-7 --threads 8
+mosek multi --cones power --unit 1 --threads 8
+mosek single --cones power --unit 1 --threads 1
+scs multi --cones power --unit 1 --tol 1e-8 --set linear_solver=qdldl
+scs multi --cones power --unit 1 --tol 1e-9 --set linear_solver=qdldl
+scs multi --cones power --unit 1 --tol 3e-9 --set linear_solver=qdldl
+scs single --cones power --unit 1 --tol 1e-5 --set linear_solver=qdldl
+scs single --cones power --unit 1 --tol 1e-6 --set linear_solver=qdldl
+scs single --cones power --unit 1 --tol 1e-6 --threads 4 --set linear_solver=mkl
+scs single --cones power --unit 1 --tol 1e-7 --set linear_solver=qdldl
+scs single --cones power --unit 1 --tol 1e-7 --threads 4 --set linear_solver=mkl
+scs single --cones power --unit 1 --tol 1e-8 --set linear_solver=qdldl

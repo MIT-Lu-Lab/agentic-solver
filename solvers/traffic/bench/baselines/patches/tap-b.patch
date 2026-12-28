@@ -1,0 +1,146 @@
+--- a/src/bush.c
++++ b/src/bush.c
+@@ -6,12 +6,42 @@
+  * bushes.
+  */
+ #include "bush.h"
++#include "bench.h"
+ 
+ /* Include this declarations hear to avoid nested header includes */
+ #if PARALLELISM
+ #include "parallel_bush.h"
+ #endif
+ 
++/* Benchmark export: origin flows (checker kind 1), artificial arcs excluded. */
++static void benchDump(network_type *network, bushes_type *bushes, double gap,
++                      int iteration) {
++    int r, ij, n, numReal = 0;
++    for (ij = 0; ij < network->numArcs; ij++)
++        if (network->arcs[ij].capacity != ARTIFICIAL) numReal++;
++    FILE *f = bench_dump_open(gap, iteration, 1, numReal);
++    if (f != NULL) {
++        declareVector(int, link, network->numArcs);
++        declareVector(double, x, network->numArcs);
++        for (r = 0; r < network->batchSize; r++) {
++            calculateBushFlows(r, network, bushes);
++            for (n = 0, ij = 0; ij < numReal; ij++) {
++                if (bushes->flow[ij] == 0) continue;
++                link[n] = ij;
++                x[n++] = bushes->flow[ij];
++            }
++            if (n == 0) continue;
++            int head[2] = {r + 1, n};
++            fwrite(head, sizeof(int), 2, f);
++            fwrite(link, sizeof(int), n, f);
++            fwrite(x, sizeof(double), n, f);
++        }
++        deleteVector(link);
++        deleteVector(x);
++    }
++    bench_dump_close(f);
++}
++
+ /*
+  * AlgorithmB -- master function controlling overall flow of the algorithm.
+  * Arguments are pointers to a network, and to a struct of algorithm
+@@ -52,7 +82,8 @@
+     parameters->innerIterations = 1;
+     while (elapsedTime < parameters->maxTime
+              && iteration < parameters->maxIterations
+-             && (iteration == 0 || gap > parameters->convergenceGap)) {
++             && (iteration == 0 || gap > parameters->convergenceGap)
++             && !bench_timeout()) {
+         iteration++;
+         gap = 0; /* Will accumulate total gap across batches for averaging */
+         entropy = 0;
+@@ -70,7 +101,9 @@
+                                     + tock.tv_nsec - tick.tv_nsec)) * 1.0/1e9;
+             stopTime = clock(); /* Exclude gap calculations from run time */
+             displayMessage(DEBUG, "Calculating batch gap...\n");
++            bench_gap_begin();
+             batchGap = bushRelativeGap(network, bushes, parameters);
++            bench_gap_end();
+             displayMessage(DEBUG, "Calculated batch gap...\n");
+             gap += batchGap;
+             if (parameters->calculateEntropy == TRUE) {
+@@ -94,6 +127,7 @@
+         }
+         /* Report information from the entire iteration (all batches) */
+         gap /= network->numBatches;
++        if (bench_reached(gap)) benchDump(network, bushes, gap, iteration);
+         displayMessage(LOW_NOTIFICATIONS, "Iteration %d:%s gap %.15f, "
+                        "%stime %.3f, %d shifts\n",
+                         iteration, 
+@@ -106,6 +140,7 @@
+         parameters->thresholdAEC = 0.25 * gap; /* Tuneable parameter */
+ 
+     } 
++    bench_final(gap, iteration, gap <= parameters->convergenceGap ? "reached" : "time_limit");
+     if (parameters->calculateEntropy == TRUE) {
+         displayMessage(FULL_NOTIFICATIONS, "Final entropy: %.15f\n", entropy);
+     }
+@@ -172,7 +207,8 @@
+     parameters.includeGapTime = TRUE;
+ 
+     parameters.updateBushScanType = LONGEST_USED_OR_SP;
+-    parameters.calculateBins = TRUE;
++    parameters.calculateBins = FALSE; /* bench: histogram for the debug log only */
++    parameters.calculateEntropy = FALSE; /* bench: was uninitialized */
+     parameters.numBins = 70;
+     parameters.smallestBin = -60;
+     parameters.includedBin = NULL;
+--- a/src/convexcombination.c
++++ b/src/convexcombination.c
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include "convexcombination.h"
++#include "bench.h"
+ #include <time.h>
+ 
+ #if PARALLELISM
+@@ -97,6 +98,15 @@
+     return parameters;
+ }
+ 
++static void benchDumpLinks(network_type *network, double gap, int iteration) {
++    FILE *f = bench_dump_open(gap, iteration, 0, network->numArcs);
++    int ij;
++    if (f != NULL)
++        for (ij = 0; ij < network->numArcs; ij++)
++            fwrite(&network->arcs[ij].flow, sizeof(double), 1, f);
++    bench_dump_close(f);
++}
++
+ void convexCombinations(network_type *network, CCparameters_type *parameters) {
+     bool converged = FALSE;
+     int iteration = 0;
+@@ -155,6 +165,12 @@
+         if (elapsedTime > parameters->maxTime) converged = TRUE;
+         if (iteration >= parameters->maxIterations) converged = TRUE;
+         if (gap < parameters->convergenceGap) converged = TRUE;
++        /* bench: gap and flows belong together here; the line search below changes the flows */
++        if (bench_reached(gap)) benchDumpLinks(network, gap, iteration);
++        if (gap <= bench_last_target() || bench_timeout()) {
++            bench_final(gap, iteration, gap <= bench_last_target() ? "reached" : "time_limit");
++            break;
++        }
+ 
+         /* Now find step size and shift flows (the line search function
+            also does the shifting) */
+--- a/src/fileio.c
++++ b/src/fileio.c
+@@ -1,4 +1,5 @@
+ #include "fileio.h"
++#include "bench.h"
+ 
+ ///////////////////////////
+ // Reading network files //
+@@ -522,6 +523,7 @@
+     fclose(linkFile);
+     displayMessage(LOW_NOTIFICATIONS, "File read and memory allocated.\n");
+ 
++    bench_start();
+     finalizeNetwork(network);
+     displayMessage(FULL_NOTIFICATIONS, "Forward and reverse star lists "
+             "generated.\n");

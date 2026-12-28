@@ -1,0 +1,105 @@
+<p class="first">A power plant can’t be switched on and off freely. Starting it costs money, it has to stay on for hours, and it changes its output slowly. Unit commitment decides which plants run in each hour, so that demand is met at the lowest cost.</p>
+<p>We built a solver specifically for this problem. <strong>On average, it was {{all.speedup}} faster than Gurobi across {{all.n}} public instances</strong> on the same processor. Both solvers had the same target of proving that a plan costs at most 0.01% more than the best possible plan.</p>
+
+<section id="why">
+<h2>Why this matters</h2>
+<p>You’re scheduling power plants for tomorrow. Demand will peak around sunset, just as solar output falls. The forecast calls for strong winds, but what if they die down? If a backup plant takes six hours to start, you have to decide by noon whether to run it at 6 p.m.</p>
+<p>Starting that plant costs money, even if the wind holds up. Waiting too long could leave too little power for the evening peak. The grid also needs <em>reserve</em>, spare capacity that can cover a jump in demand or a sudden outage.</p>
+<p>A <em>unit commitment</em> model combines two decisions. Is each plant on or off? How much electricity should it produce each hour? This combination makes it a mixed-integer problem. A plant that starts now may have to stay on for hours, tying each decision to the next.</p>
+<p>We tested {{ferc.n}} cases from a US Federal Energy Regulatory Commission (FERC) test system. Each covers 48 hours and roughly 950 plants. Here’s how long the two solvers took on average.</p>
+<div class="numbers">
+<div><span class="big">{{ferc.base}}</span><p>per FERC instance with Gurobi</p></div>
+<div><span class="big">{{ferc.ours}}</span><p>per FERC instance with our solver</p></div>
+</div>
+<p>Before noon, the scheduler could compare several wind forecasts and see <strong>when the backup plant becomes worth starting</strong>.</p>
+</section>
+
+<section id="solver">
+<h2>What is the solver?</h2>
+<div class="slab"><p class="big">We used a frontier AI model to build a CPU-based branch-and-bound method for unit commitment.</p>
+<p>It plans one plant at a time and coordinates them with prices, an idea known as Dantzig–Wolfe or Lagrangian decomposition. It comes with its own linear programming code, made for problems with few connecting constraints, and needs no other optimization solver.</p>
+<p>The solver is written in C++20.</p></div>
+</section>
+
+<section id="structure">
+<h2>Where does the speed come from?</h2>
+<p>Plants don’t interact with each other directly. They meet only in the totals for each hour: together, they have to cover the demand and the reserve. Put a price on both, and every plant can find its own best schedule without knowing about the others.</p>
+<figure>
+<div class="shrink">
+<div><h3>What a general solver sees</h3><svg viewBox="0 0 270 270" role="img" aria-label="A large square matrix. Gray blocks run down the diagonal, one per plant. A thin blue border at the bottom connects them.">
+<rect x="1" y="1" width="268" height="268" fill="none" stroke="var(--ink)" stroke-width="2"/><g fill="var(--was)"><path d="M4 4h26v26H4zM33 33h26v26H33zM62 62h26v26H62zM91 91h26v26H91zM120 120h26v26h-26zM149 149h26v26h-26zM178 178h26v26h-26zM207 207h26v26h-26zM236 236h30v14h-30z"/></g><path fill="var(--now)" d="M4 253h262v13H4z"/></svg><p>One model with {{variables}} variables, for {{plants}} plants and 48 hours. Each gray block is one plant, and the blue bar is what connects them.</p></div>
+<div><h3>What our solver works on</h3><svg viewBox="0 0 270 270" role="img" aria-label="The same square with separate gray blocks and one small blue square in the corner.">
+<rect x="1" y="1" width="268" height="268" fill="none" stroke="var(--was)" stroke-width="2" stroke-dasharray="5 5"/><g fill="none" stroke="var(--was)" stroke-width="2"><path d="M5 5h24v24H5zM34 34h24v24H34zM63 63h24v24H63zM92 92h24v24H92zM121 121h24v24h-24zM150 150h24v24h-24zM179 179h24v24h-24zM208 208h24v24h-24z"/></g><path fill="var(--now)" d="M253 253h13v13h-13z"/></svg><p>One small problem per plant, solved in parallel, and {{prices}} prices that tie them together: one for power and one for reserve in each hour.</p></div>
+</div>
+<figcaption>Figure 2. The largest FERC instance, before and after it is split up. Not to scale.</figcaption>
+</figure>
+<ol class="steps">
+<li><strong>Set prices</strong> for power and reserve in each hour.</li>
+<li><strong>Plan each plant on its own.</strong> A dynamic program finds its best schedule exactly, including start-up costs, minimum running times and limits on how fast the output can change.</li>
+<li><strong>Adjust the prices</strong> until the plants together cover the demand and the reserve, then repeat. This also proves a lower bound on the cost.</li>
+<li><strong>Close the gap.</strong> The bound is usually within 0.1% of the best cost. Cuts, a local search and a parallel tree search take care of the rest.</li>
+</ol>
+<p>The advantage grows with the number of plants, because one plant more or less then matters less for the total. With hundreds of plants, the first good schedule is often enough. With ten, rounding a single plant up or down can cost 1%, and most of the time goes into the search.</p>
+<figure>
+{{sizes}}
+<figcaption>Figure 3. Average solve times by number of plants, on a logarithmic scale: our solver in blue, Gurobi in gray, the speedup in between. This covers the {{single}} instances without a power network.</figcaption>
+</figure>
+</section>
+
+<section id="speed">
+<h2>How much faster is it?</h2>
+<p>On average, our solver was <strong>{{all.speedup}} faster</strong> than Gurobi on the {{all.n}} instances. Both ran with eight threads on the same processor, an <strong>AMD EPYC 9474F</strong>, and had one hour per instance.</p>
+<p>It depends on the instance. On the FERC instances, our solver was <strong>{{ferc.speedup}} faster</strong> than Gurobi on average. On {{hundred}} of the {{all.n}} instances, the speedup was at least 100×.</p>
+<figure>
+{{spread}}
+<figcaption>Figure 4. Speedup over Gurobi on each of the {{all.n}} instances, on a logarithmic scale. The diamond marks the geometric mean. Left of 1×, Gurobi was faster.</figcaption>
+</figure>
+{{sets}}
+<p class="cap">Table 1. The six test sets. Times and speedups are geometric means. An instance that a solver could not finish counts as one hour.</p>
+<h3 id="slower">Where is it not faster?</h3>
+<p>Gurobi was faster on {{slower}} of the {{all.n}} instances. Most of these are systems with fewer than 25 plants, whole weeks with fewer than 60 plants, or large networks with congested lines. In whole weeks and large networks, our solver spends nearly all of its time on the prices, because they are tied to hundreds of extra constraints.</p>
+<p>One FERC instance also belongs to this group, a day with a lot of wind. Gurobi solved it in {{ferc_base}}. Our solver reached the target within an hour in only one of three runs, so we count it as not solved.</p>
+</section>
+
+<section id="correct">
+<h2>Are the plans correct?</h2>
+<h3 id="coverage">Did it solve every instance?</h3>
+<p>No. Within an hour, our solver finished {{solved}} of the {{all.n}} instances and Gurobi {{solved_base}}. On {{neither}} large networks, neither of them reached the target.</p>
+<figure>
+{{coverage}}
+<figcaption>Figure 5. Each block is one instance. A filled block is solved: the plan is proven to be within 0.01% of the best cost.</figcaption>
+</figure>
+<p>Most of the instances don’t need the hour. After one minute, our solver had finished {{minute}} and Gurobi {{minute_base}}. Where our solver ran out of time, its plan was still proven to be within {{worst_gap}} of the best cost.</p>
+<h3 id="accuracy">How accurate are the plans?</h3>
+<p>Every run returns a plan and a lower bound that no plan can beat. We compared both with the results of Gurobi, and they never contradict each other.</p>
+<div class="numbers">
+<div><span class="big">{{all.n}} of {{all.n}}</span><p>plans accepted by the checker of UnitCommitment.jl, the package that defines the instances</p></div>
+<div><span class="big">{{violation}}</span><p>largest violation of any limit</p></div>
+<div><span class="big">800</span><p>small random instances on which this version agreed with Gurobi, made to have scarce reserve and congested lines</p></div>
+</div>
+</section>
+
+<section id="setup">
+<h2>How did we test it?</h2>
+<h3 id="benchmark">How representative is the benchmark?</h3>
+<p>The instances come from the public collection of <a href="https://github.com/ANL-CEEESA/UnitCommitment.jl">UnitCommitment.jl</a>, a package by Argonne National Laboratory. They range from 5 to more than 4,000 plants and from one day to one week. The 52 instances with a power network also require that the grid survives the loss of any single line on a list of up to {{longest_failures}}.</p>
+<p>We used these instances to develop the solver, so the results may be better than on data it has never seen.</p>
+<h3 id="hardware">What hardware does it need?</h3>
+<p>Both solvers ran with 8 threads on an AMD EPYC 9474F processor that nobody else was using.</p>
+<h3 id="settings">How did we run Gurobi?</h3>
+<p>We used Gurobi 13.0.2 through UnitCommitment.jl, with the model and the method that the package uses by default. The method adds line limits only when they are needed. We have not compared our solver with others yet.</p>
+<h3 id="runs">How did we measure solve time?</h3>
+<p>The times leave out reading the file and, for Gurobi, building the model. Ours are medians of three runs, Gurobi’s are from one. The six networks that Gurobi could not solve also ran only once with our solver.</p>
+<p>Both solvers had one hour per instance. Our solver doesn’t take the same path every time. The slowest of three runs took 1.5 times as long as the fastest on average, and 23 times in the worst case.</p>
+</section>
+
+<section id="limits">
+<h2>What are its limits?</h2>
+<p>The solver doesn’t handle storage, flexible demand or several kinds of reserve. It also uses a simplified, linear model of the power network, like most tools for this problem. Our solver for <a href="go3.html">Challenge 3 of the GO Competition</a> plans with the full physics of alternating current, but it doesn’t prove how good its plans are.</p>
+</section>
+
+<section id="times">
+<h2>All solve times</h2>
+{{times}}
+<p class="cap">Table 2. Solve times for each instance. An asterisk marks runs that ended at the time limit of one hour.</p>
+</section>

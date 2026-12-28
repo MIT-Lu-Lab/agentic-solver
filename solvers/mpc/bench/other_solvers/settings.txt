@@ -1,0 +1,32 @@
+# Chosen settings, see README.md.
+icra original
+sf original
+rocket original
+icra daqp-0.12.1 daqp_multistage target=HASWELL shift=0
+icra qpoases-3.2.2 qpoases options=mpc
+icra hpipm-0.1.4 hpipm target=HASWELL merge=0 mode=speed_abs mu0=0.3
+icra piqp-0.8.2 piqp target=HASWELL kkt=multistage gap_rel=1e-2 tau=0.995
+icra osqp-1.0.0 osqp form=condensed check=10 shift=1 gap=0
+icra clarabel-0.11.1-pypi-wheel clarabel gap_rel=1e-2 refine=0 equilibrate=0
+sf daqp-0.12.1-split daqp tol=1e-3 split=1 stop=1
+sf daqp-0.12.1-split-all daqp tol=1e-2 split=1
+sf daqp-0.12.1 daqp_single tol=1e-2
+sf qpoases-3.2.2-split qpoases options=mpc split=1 stop=1
+sf hpipm-0.1.4-split hpipm target=HASWELL merge=0 mode=speed_abs warm=2 pred_corr=1 split_step=0 mu0=300 split=1 stop=1
+sf qpoases-3.2.2-split-all qpoases options=mpc split=1
+sf hpipm-0.1.4-split-all hpipm target=HASWELL merge=0 mode=speed_abs warm=2 pred_corr=1 split_step=0 mu0=300 split=1
+sf hpipm-0.1.4 hpipm target=HASWELL merge=2 mode=speed_abs warm=2 pred_corr=1 split_step=0 mu0=30
+sf piqp-0.8.2-split piqp target=HASWELL kkt=ldlt_eq gap_rel=1e-3 delta=1e-6 split=1 stop=1
+sf osqp-1.0.0-split osqp form=condensed check=10 gap=0 rho=0.01 shift=1 alpha=1.8 infeasible=1e-2 max_iter=20000 split=1 stop=1
+sf piqp-0.8.2 piqp target=HASWELL kkt=ldlt_cond gap_rel=1e-3 delta=1e-6
+sf piqp-0.8.2-split-all piqp target=HASWELL kkt=ldlt_eq gap_rel=1e-3 delta=1e-6 split=1
+sf osqp-1.0.0-split-all osqp form=condensed check=10 gap=0 rho=0.01 shift=1 alpha=1.8 infeasible=1e-2 max_iter=20000 split=1
+sf qpoases-3.2.2 qpoases options=mpc
+sf osqp-1.0.0 osqp form=condensed check=10 gap=0 rho=0.01 infeasible=1e-3 max_iter=20000
+sf clarabel-0.11.1-pypi-wheel-split clarabel gap_rel=1e-2 refine=0 equilibrate=1 split=1 stop=1
+sf clarabel-0.11.1-pypi-wheel clarabel gap_rel=1e-2 refine=0 equilibrate=1
+sf clarabel-0.11.1-pypi-wheel-split-all clarabel gap_rel=1e-2 refine=0 equilibrate=1 split=1
+rocket qoco-0.3.2 qoco reltol=1e-2 warm=1 refine=0 condense=16
+rocket clarabel-0.11.1-pypi-wheel clarabel gap_rel=1e-2 refine=0 equilibrate=0
+rocket scs-3.4.0 scs lookback=0 tol=5e-3 reltol=1e-5 max_iter=20000
+rocket ecos-2.0.10 ecos cost=stage center=0 feastol=1e-6 gap_rel=1e-3 scale=1e-2

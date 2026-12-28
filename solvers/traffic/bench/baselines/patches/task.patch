@@ -1,0 +1,309 @@
+--- a/BprFnc.cpp
++++ b/BprFnc.cpp
+@@ -6,8 +6,8 @@
+ #include <iostream>
+ #include <iomanip>
+ 
+-BprFnc::BprFnc(FPType freeFlow, FPType B, FPType capacity, FPType power) : freeFlow_(freeFlow), 
+-				 B_(B), capacity_(capacity), power_(power) { 
++BprFnc::BprFnc(FPType freeFlow, FPType B, FPType capacity, FPType power, FPType fixedCost) : freeFlow_(freeFlow), 
++				 B_(B), capacity_(capacity), power_(power), fixed_(fixedCost) { 
+ };
+ 
+ BprFnc::~BprFnc(){
+@@ -16,8 +16,8 @@
+ 
+ FPType BprFnc::evaluate(FPType linkFlow) const {
+ 	if (power_ == 0.0) //in order to avoid problems with floating point arithmatic
+-		return freeFlow_; 
+-	return freeFlow_ * (1 + B_ * pow(linkFlow / capacity_, power_));
++		return fixed_ + freeFlow_; 
++	return fixed_ + freeFlow_ * (1 + B_ * pow(linkFlow / capacity_, power_));
+ };
+ 
+ FPType  BprFnc::evaluateDerivative(FPType linkFlow) const {
+@@ -40,11 +40,11 @@
+ FPType BprFnc::evaluateTimeAndDerivative(FPType linkFlow, FPType &der){
+ 	if (power_ == 0.0) {
+ 		der = 0.0;
+-		return freeFlow_;
++		return fixed_ + freeFlow_;
+ 	}
+ 	FPType A = freeFlow_ * B_ * pow(linkFlow / capacity_, power_ - 1) / capacity_;
+ 	der = power_ * A;
+-	return freeFlow_ + A * linkFlow;
++	return fixed_ + freeFlow_ + A * linkFlow;
+ };
+ 
+ FPType BprFnc::getCapacity(){
+--- a/DefaultNetParser.cpp
++++ b/DefaultNetParser.cpp
+@@ -76,7 +76,7 @@
+ 				originPrev = params.origin;
+ 			}
+ 			
+-			fnc = new BprFnc(params.freeFlowTime, params.b, params.capacity, params.power);
++			fnc = new BprFnc(params.freeFlowTime, params.b, params.capacity, params.power, params.length);
+ 			link = new StarLink(params.origin, params.dest, fnc);
+ 			net->addLink(link);
+ 			setToll(link->getIndex(), params.toll);
+--- a/EqAlgo.cpp
++++ b/EqAlgo.cpp
+@@ -2,6 +2,7 @@
+ #include "AddHook.h"
+ #include "Timer.h"
+ #include "ConvMeasure.h"
++#include "bench.h"
+ 
+ #include <cassert>
+ #include <iostream>
+@@ -50,9 +51,12 @@
+ 		
+ 		// global convergence check
+ 		convTimer.start();
++		bench_gap_begin();
+ 		algoConverged = isConverged();
++		bench_gap_end();
+ 		convTime += convTimer.getTimePassed();
+-		if (algoConverged){
++		if (bench_reached(conv_->getGap())) dumpFlows(conv_->getGap(), nbIter - 1);
++		if (algoConverged || bench_timeout()){
+ 			break;
+ 		}
+ 		
+@@ -72,6 +76,7 @@
+ 			break;
+ 		}
+ 	}
++	bench_final(conv_->getGap(), nbIter - 1, algoConverged ? "converged" : "time limit");
+ 	component_->produceOut(timePassed, conv_->getGap());
+ 	totalConvTime_ = convTime;
+ 	totalPureIterTime_ = timePassed;
+--- a/FWAlgo.cpp
++++ b/FWAlgo.cpp
+@@ -2,6 +2,9 @@
+ #include "Timer.h"
+ #include "ConvMeasure.h"
+ #include "LinkFlows.h"
++#include "StarNetwork.h"
++#include "StarLink.h"
++#include "bench.h"
+ 
+ FWAlgo::FWAlgo(LinkFlows *linkFlows, AddHook *component, 
+ 			StarNetwork *net, ConvMeasure* conv, FPType timeLimit) :
+@@ -25,6 +28,17 @@
+ 	linkFlows_->equilibrate(); //line search and flow shift
+ };
+ 
++// The gap belongs to the link flows stored in the network, i.e. those before the last line search.
++void FWAlgo::dumpFlows(double gap, int iter){
++	FILE *f = bench_dump_open(gap, iter, 0, net_->getNbLinks());
++	if (f == NULL) return;
++	for (StarLink *link = net_->beginOnlyLink(); link != NULL; link = net_->getNextOnlyLink()) {
++		double x = link->getFlow();
++		fwrite(&x, 8, 1, f);
++	}
++	bench_dump_close(f);
++};
++
+ bool FWAlgo::isConverged(){
+ 	return conv_->isConverged(linkFlows_->getMinTravelTime());
+ };
+\ No newline at end of file
+--- a/main.cpp
++++ b/main.cpp
+@@ -457,6 +457,7 @@
+ #include "DecoratedEqAlgo.h"
+ #include "Timer.h"
+ #include "ParseParams.h"
++#include "bench.h"
+ #include "ObjectManager.h"
+ #include "Utils.h"
+ #include "FileWriter.h"
+@@ -506,6 +507,9 @@
+ 		Timer objCreationTimer;
+ 		ObjectManager manager(&params);
+ 
++		manager.getNet();
++		manager.getODMatrix();
++		bench_start();
+ 		DecoratedEqAlgo *algo = manager.getEqAlgo(dirConv, dirFlows);
+ 		FPType objCreationTime = objCreationTimer.getTimePassed();
+ 		
+--- a/OriginBasedAlgo.cpp
++++ b/OriginBasedAlgo.cpp
+@@ -1,6 +1,8 @@
+ #include "OriginBasedAlgo.h"
+ #include "OriginSet.h"
+ #include "OriginBush.h"
++#include "StarNetwork.h"
++#include "bench.h"
+ 
+ #include <stdlib.h>
+ 
+@@ -20,6 +22,7 @@
+ 
+ void OriginBasedAlgo::performOneIteration(){
+ 	for (OriginSetIterator bushIt = originSet_->begin(); bushIt != originSet_->end(); ++bushIt){
++		if (bench_timeout()) return; // port
+ 		OriginBush* bush = *bushIt;
+ 		bush->updateTopSort();
+ 		bush->improve();
+@@ -28,6 +31,24 @@
+ 	doSmthAfterOrigins(); // hook method - does nothing by default
+ };
+ 
++void OriginBasedAlgo::dumpFlows(double gap, int iter){
++	int nbLinks = net_->getNbLinks();
++	FILE *f = bench_dump_open(gap, iter, 1, nbLinks);
++	if (f == NULL) return;
++	for (OriginSetIterator bushIt = originSet_->begin(); bushIt != originSet_->end(); ++bushIt){
++		std::vector<int> id;
++		std::vector<double> flow;
++		for (int i = 0; i < nbLinks; ++i) {
++			double x = (*bushIt)->getOriginFlow(i);
++			if (x != 0.0) { id.push_back(i); flow.push_back(x); }
++		}
++		int h[2] = {net_->findID((*bushIt)->getOriginIndex()), (int) id.size()};
++		fwrite(h, 4, 2, f);
++		if (!id.empty()) { fwrite(&id[0], 4, id.size(), f); fwrite(&flow[0], 8, flow.size(), f); }
++	}
++	bench_dump_close(f);
++};
++
+ bool OriginBasedAlgo::mainLoop(OriginBush *bush){
+ 	
+ 	bool canMoveFlow = bush->equilibrate(); 
+--- a/OriginBush.cpp
++++ b/OriginBush.cpp
+@@ -81,6 +81,10 @@
+ 	return daGraph_->getOriginIndex();
+ };
+ 
++FPType OriginBush::getOriginFlow(int linkIndex) const{
++	return daGraph_->getOriginFlow(linkIndex);
++};
++
+ void OriginBush::printOriginFlow() const{
+ 	daGraph_->printOriginFlow();
+ };
+--- a/PathBasedAlgo.cpp
++++ b/PathBasedAlgo.cpp
+@@ -1,6 +1,10 @@
+ #include "PathBasedAlgo.h"
+ #include "ODSet.h"
+ #include "PathSet.h"
++#include "Path.h"
++#include "StarLink.h"
++#include "StarNetwork.h"
++#include "bench.h"
+ 
+ PathBasedAlgo::PathBasedAlgo(PathSet *pathSet, AddHook *component, ConvMeasure *conv,
+ 						StarNetwork *net, FPType timeLimit, ODMatrix* mat) :  
+@@ -37,6 +41,34 @@
+ 
+ void PathBasedAlgo::performOneIteration(){
+ 	for (ConstODSetIterator odSetIt = pathSet_->begin(); odSetIt != pathSet_->end(); ++odSetIt){
++		if (bench_timeout()) return; // port
+ 		mainLoop(*odSetIt);
+ 	}
++};
++
++void PathBasedAlgo::dumpFlows(double gap, int iter){
++	FILE *f = bench_dump_open(gap, iter, 2, net_->getNbLinks());
++	if (f == NULL) return;
++	ConstODSetIterator it = pathSet_->begin();
++	while (it != pathSet_->end()) { // O-D sets are ordered by origin
++		int origin = (*it)->getOriginIndex();
++		std::vector<int> dest, len, links;
++		std::vector<double> flow;
++		for (; it != pathSet_->end() && (*it)->getOriginIndex() == origin; ++it)
++			for (PathIterator p = (*it)->begin(); p != (*it)->end(); ++p) {
++				if ((*p)->getFlow() == 0.0) continue;
++				dest.push_back(net_->findID((*it)->getDestIndex()));
++				len.push_back((*p)->size());
++				flow.push_back((*p)->getFlow());
++				for (StarLinkIterator l = (*p)->begin(); l != (*p)->end(); ++l) links.push_back((*l)->getIndex());
++			}
++		if (dest.empty()) continue;
++		int h[3] = {net_->findID(origin), (int) dest.size(), (int) links.size()};
++		fwrite(h, 4, 3, f);
++		fwrite(&dest[0], 4, dest.size(), f);
++		fwrite(&len[0], 4, len.size(), f);
++		fwrite(&flow[0], 8, flow.size(), f);
++		fwrite(&links[0], 4, links.size(), f);
++	}
++	bench_dump_close(f);
+ };
+\ No newline at end of file
+--- a/BprFnc.h
++++ b/BprFnc.h
+@@ -13,7 +13,7 @@
+ 	
+ 	public:
+ 	
+-		BprFnc(FPType freeFlow, FPType B, FPType capacity, FPType power);
++		BprFnc(FPType freeFlow, FPType B, FPType capacity, FPType power, FPType fixedCost);
+ 		~BprFnc();
+ 	
+ 		FPType evaluate(FPType linkFlow) const;
+@@ -40,6 +40,7 @@
+ 		const FPType B_;
+ 		const FPType capacity_;
+ 		const FPType power_;
++		const FPType fixed_; // port: constant toll + distance cost
+ 
+ };
+ 
+--- a/EqAlgo.h
++++ b/EqAlgo.h
+@@ -53,6 +53,9 @@
+ 		*/
+ 		virtual void performOneIteration() = 0;
+ 
++		/** port: writes the current flows in the benchmark format. */
++		virtual void dumpFlows(double gap, int iter) = 0;
++
+ 		/** Convergence check might be over-ridden by children classes. For example, see FWAlgo. 
+ 		*/
+ 		virtual bool isConverged();
+--- a/FWAlgo.h
++++ b/FWAlgo.h
+@@ -29,6 +29,7 @@
+ 
+ 		virtual void initialise();
+ 		virtual void performOneIteration();
++		virtual void dumpFlows(double gap, int iter); // port
+ 		virtual bool isConverged();
+ };
+ 
+--- a/OriginBasedAlgo.h
++++ b/OriginBasedAlgo.h
+@@ -40,6 +40,7 @@
+ 
+ 		virtual void initialise();
+ 		virtual void performOneIteration();
++		virtual void dumpFlows(double gap, int iter); // port
+ };
+ 
+ #endif
+--- a/OriginBush.h
++++ b/OriginBush.h
+@@ -62,6 +62,7 @@
+ 		/** @return origin index.
+ 		*/
+ 		int getOriginIndex() const;
++		FPType getOriginFlow(int linkIndex) const; // port
+ 		/** For debugging. Prints origin flows on the screen.
+ 		*/
+ 		void printOriginFlow() const;
+--- a/PathBasedAlgo.h
++++ b/PathBasedAlgo.h
+@@ -39,6 +39,7 @@
+ 
+ 		virtual void initialise();
+ 		virtual void performOneIteration();
++		virtual void dumpFlows(double gap, int iter); // port
+ 		
+ };
+ 

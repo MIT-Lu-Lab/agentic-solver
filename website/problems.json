@@ -1,0 +1,844 @@
+[
+  {
+    "id": "portfolio",
+    "color": "#ff8a66",
+    "title": "Portfolio optimization",
+    "text": "Which stocks to hold, and when to trade them.",
+    "headline": "Rebalance 4,000 stocks in milliseconds",
+    "deck": "Our solver plans ten periods of trades in {{multi.ours}}. {{multi.rival}} takes {{multi.base}} on the same processor.",
+    "date": "December 28, 2026",
+    "shift_s": 0,
+    "comparisons": [
+      {
+        "key": "multi",
+        "label": "Multi-period",
+        "than": "faster than MOSEK for ten periods",
+        "note": "With one period, our solver is {{single.speedup}} faster than MOSEK.",
+        "prefix": "multi/",
+        "ours": "aps-16t",
+        "baseline": "mosek-11.2-rescaled",
+        "head_to_head": true,
+        "show": [
+          {
+            "name": "aps-16t",
+            "label": "Our solver"
+          },
+          {
+            "name": "mosek-11.2-rescaled",
+            "label": "MOSEK, rescaled"
+          },
+          {
+            "name": "mosek-11.2-original",
+            "label": "MOSEK, original"
+          }
+        ],
+        "rivals": [
+          {
+            "name": "mosek-11.2-rescaled",
+            "label": "MOSEK"
+          },
+          {
+            "name": "clarabel-0.11.1",
+            "label": "Clarabel"
+          },
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          },
+          {
+            "name": "scs-3.4.0",
+            "label": "SCS"
+          }
+        ]
+      },
+      {
+        "key": "single",
+        "label": "Single period",
+        "prefix": "single/",
+        "ours": "aps-1t",
+        "baseline": "mosek-11.2-rescaled",
+        "head_to_head": true,
+        "show": [
+          {
+            "name": "aps-1t",
+            "label": "Our solver"
+          },
+          {
+            "name": "mosek-11.2-rescaled",
+            "label": "MOSEK, rescaled"
+          },
+          {
+            "name": "mosek-11.2-original",
+            "label": "MOSEK, original"
+          }
+        ],
+        "rivals": [
+          {
+            "name": "mosek-11.2-rescaled",
+            "label": "MOSEK"
+          },
+          {
+            "name": "clarabel-0.11.1",
+            "label": "Clarabel"
+          },
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          },
+          {
+            "name": "scs-3.4.0",
+            "label": "SCS"
+          }
+        ]
+      },
+      {
+        "key": "warm",
+        "label": "Warm start",
+        "prefix": "warm/",
+        "ours": "aps-1t-warm",
+        "baseline": "aps-1t-cold",
+        "names": {
+          "risk": "Risk aversion, 41 values",
+          "cost": "Trading costs, 21 values",
+          "forecast": "Forecasts drift, 21 steps",
+          "rolling": "Forecasts drift and the portfolio follows"
+        }
+      }
+    ],
+    "caption": "Figure 1. Both solve the same problem on the same CPU, an AMD EPYC 9474F<span class=\"live\">, and the clocks run in real time</span>. The times are geometric means over all instances. The drawing shows an example with 14 stocks: <span data-case=\"0\">the larger a circle, the larger the trade.</span><span data-case=\"1\" hidden>the holdings before and after the trades.</span>",
+    "why": "The interactions among thousands of stocks reduce to just eight shared values per period, which the solver works with directly.",
+    "references": {
+      "Benchmark": [
+        "flashfolio"
+      ],
+      "Clarabel": [
+        "clarabel"
+      ],
+      "Gurobi": [
+        "gurobi"
+      ],
+      "MOSEK": [
+        "mosek"
+      ],
+      "SCS": [
+        "scs",
+        "scs3"
+      ]
+    }
+  },
+  {
+    "id": "cancer",
+    "color": "#f9b4d8",
+    "title": "Radiation therapy planning",
+    "text": "How to deliver the prescribed radiation dose to a cancerous tumor while protecting nearby organs. Our solver handles all 142 instances in a public benchmark.",
+    "why": "On average, nine out of ten variables only measure penalties; the solver eliminates them exactly.",
+    "headline": "Faster radiation planning for cancer patients",
+    "deck": "On the largest of 142 instances, our solver optimized the beam settings in {{top_ours}}. CuClarabel took about {{top_base}} on the same GPU model.",
+    "date": "December 28, 2026",
+    "shift_s": 0,
+    "comparisons": [
+      {
+        "key": "main",
+        "label": "Setup and solve",
+        "than": "faster than CuClarabel, the fastest of eight alternatives on average",
+        "note": "The solvers shown here ran on the same kind of GPU. An unsolved instance counts as one hour.",
+        "ours": "gram",
+        "baseline": "clarabel-gpu",
+        "rivals": [
+          {
+            "name": "clarabel-gpu",
+            "label": "CuClarabel"
+          },
+          {
+            "name": "scs-gpu",
+            "label": "SCS"
+          },
+          {
+            "name": "cupdqpx-gpu",
+            "label": "cuPDQPx"
+          },
+          {
+            "name": "hpr-qp-gpu",
+            "label": "HPR-QP"
+          },
+          {
+            "name": "pdhcg-gpu",
+            "label": "PDHCG"
+          }
+        ]
+      },
+      {
+        "key": "cpu",
+        "label": "On a CPU",
+        "ours": "gram-cpu",
+        "baseline": "clarabel-cpu",
+        "rivals": [
+          {
+            "name": "scs-cpu",
+            "label": "SCS"
+          },
+          {
+            "name": "clarabel-cpu",
+            "label": "Clarabel"
+          },
+          {
+            "name": "gurobi-cpu",
+            "label": "Gurobi"
+          },
+          {
+            "name": "warm-ip-cpu",
+            "label": "Warm-IP"
+          }
+        ]
+      },
+      {
+        "key": "replan",
+        "label": "New goals",
+        "ours": "gram-warm",
+        "baseline": "gram-cold",
+        "prefix": "replan/"
+      }
+    ],
+    "caption": "Figure 1. Both solvers run on the same GPU model, an NVIDIA H100<span class=\"live\">, and the clocks run in real time</span>. The illustration shows a separate example our solver computed for a fictional patient.",
+    "references": {
+      "RadOptLIB": [
+        "radoptlib"
+      ],
+      "ECHO": [
+        "echo"
+      ],
+      "Clarabel": [
+        "clarabel"
+      ],
+      "CuClarabel": [
+        "cuclarabel"
+      ],
+      "Gurobi": [
+        "gurobi"
+      ],
+      "HPR-QP": [
+        "hprqp"
+      ],
+      "PDHCG": [
+        "pdhcg",
+        "pdhcg3"
+      ],
+      "SCS": [
+        "scs",
+        "scs3"
+      ],
+      "Warm-IP": [
+        "warmip"
+      ]
+    }
+  },
+  {
+    "id": "traffic",
+    "color": "#c9e84f",
+    "title": "Traffic assignment",
+    "text": "Which routes drivers take across a city when everyone seeks the fastest route and congestion slows traffic.",
+    "why": "Drivers from many origins face the same choices between two routes, so the solver resolves each shared choice once for all of them.",
+    "headline": "Which roads will everyone take?",
+    "deck": "City planners want to know before they close a bridge or add a lane. For the {{links}} road links in and around Sydney, our solver finds the answer in {{ours}}. The fastest of nine alternatives takes about {{base}} on the same processor core.",
+    "date": "December 28, 2026",
+    "shift_s": 0,
+    "caption": "Figure 1. Both solve the same network on one processor core of an AMD EPYC 7513<span class=\"live\">, and the clocks run in real time</span>. The other solver is the fastest of nine on that network. The map shows the traffic that our solver computed: the busier a road, the thicker its line. Network data from TransportationNetworks.",
+    "comparisons": [
+      {
+        "key": "main",
+        "label": "New networks",
+        "ours": "tap",
+        "baseline": "opentnm-igp-ipow",
+        "than": "faster than open-TNM, the fastest of nine alternatives on average",
+        "note": "One processor core each. An unsolved instance counts as 15 minutes.",
+        "rivals": [
+          {
+            "name": "opentnm-igp-ipow",
+            "label": "open-TNM (iGP)",
+            "short": "open-TNM"
+          },
+          {
+            "name": "tap-b-pool",
+            "label": "tap-b (pool)"
+          },
+          {
+            "name": "tap-b",
+            "label": "tap-b"
+          },
+          {
+            "name": "opentnm-itapas",
+            "label": "open-TNM (iTAPAS)"
+          },
+          {
+            "name": "opentnm-greedy-ipow",
+            "label": "open-TNM (Greedy)"
+          },
+          {
+            "name": "task-tapas",
+            "label": "TAsK (TAPAS)"
+          },
+          {
+            "name": "task-bstep",
+            "label": "TAsK (Algorithm B)"
+          },
+          {
+            "name": "bfw-task",
+            "label": "TAsK (Frank-Wolfe)"
+          },
+          {
+            "name": "bfw-tapb",
+            "label": "tap-b (Frank-Wolfe)"
+          }
+        ]
+      }
+    ],
+    "references": {
+      "Networks": [
+        "tntp",
+        "jahn"
+      ],
+      "Equilibrium": [
+        "beckmann"
+      ],
+      "open-TNM": [
+        "opentnm",
+        "greedy"
+      ],
+      "tap-b": [
+        "tapb",
+        "dial"
+      ],
+      "TAsK": [
+        "task"
+      ],
+      "TAPAS, iTAPAS": [
+        "tapas",
+        "itapas"
+      ],
+      "Frank-Wolfe": [
+        "bfw"
+      ],
+      "Road hierarchy": [
+        "cch"
+      ]
+    }
+  },
+  {
+    "id": "uc",
+    "color": "#5ad9b5",
+    "title": "Unit commitment",
+    "text": "Which power plants should run each hour to meet demand at the lowest cost.",
+    "why": "Prices for power and reserve split the problem into one small problem per plant.",
+    "headline": "Which power plants should run tomorrow?",
+    "deck": "Grid operators plan this every day, for hundreds of plants at once. For {{head_plants}} plants over two days, our solver finds a plan in {{head_ours}}. Gurobi takes {{head_base}} on the same processor.",
+    "date": "December 28, 2026",
+    "shift_s": 0,
+    "caption": "Figure 1. Both solve the same instance on the same processor, an AMD EPYC 9474F<span class=\"live\">, and the clocks run in real time</span>. The instances come from three of our test sets. From each, we took the one whose speedup is closest to the average. The illustration shows a separate example: one day with ten plants, planned by our solver. Dark blocks are plants that run all day.",
+    "comparisons": [
+      {
+        "key": "all",
+        "label": "All instances",
+        "ours": "ucsolve",
+        "baseline": "gurobi-13.0.2",
+        "limit_s": 3600,
+        "than": "faster than Gurobi on average",
+        "note": "An unsolved instance counts as one hour.",
+        "rivals": [
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          }
+        ]
+      },
+      {
+        "key": "ferc",
+        "label": "FERC",
+        "prefix": "ferc/",
+        "ours": "ucsolve",
+        "baseline": "gurobi-13.0.2",
+        "limit_s": 3600,
+        "show": [
+          {
+            "name": "ucsolve",
+            "label": "Our solver"
+          },
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          }
+        ],
+        "rivals": [
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          }
+        ]
+      },
+      {
+        "key": "ca",
+        "label": "California",
+        "prefix": "ca/",
+        "ours": "ucsolve",
+        "baseline": "gurobi-13.0.2",
+        "limit_s": 3600,
+        "show": [
+          {
+            "name": "ucsolve",
+            "label": "Our solver"
+          },
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          }
+        ],
+        "rivals": [
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          }
+        ]
+      },
+      {
+        "key": "tejada",
+        "label": "Tejada-Arango",
+        "prefix": "tejada19/",
+        "ours": "ucsolve",
+        "baseline": "gurobi-13.0.2",
+        "limit_s": 3600,
+        "show": [
+          {
+            "name": "ucsolve",
+            "label": "Our solver"
+          },
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          }
+        ],
+        "rivals": [
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          }
+        ]
+      },
+      {
+        "key": "rts",
+        "label": "RTS-GMLC",
+        "prefix": "rts_gmlc/",
+        "ours": "ucsolve",
+        "baseline": "gurobi-13.0.2",
+        "limit_s": 3600,
+        "show": [
+          {
+            "name": "ucsolve",
+            "label": "Our solver"
+          },
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          }
+        ],
+        "rivals": [
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          }
+        ]
+      },
+      {
+        "key": "network",
+        "label": "Power networks",
+        "prefix": "matpower/",
+        "ours": "ucsolve",
+        "baseline": "gurobi-13.0.2",
+        "limit_s": 3600,
+        "show": [
+          {
+            "name": "ucsolve",
+            "label": "Our solver"
+          },
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          }
+        ],
+        "rivals": [
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          }
+        ]
+      },
+      {
+        "key": "orlib",
+        "label": "OR-Library",
+        "prefix": "or-lib/",
+        "ours": "ucsolve",
+        "baseline": "gurobi-13.0.2",
+        "limit_s": 3600,
+        "show": [
+          {
+            "name": "ucsolve",
+            "label": "Our solver"
+          },
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          }
+        ],
+        "rivals": [
+          {
+            "name": "gurobi-13.0.2",
+            "label": "Gurobi"
+          }
+        ]
+      }
+    ],
+    "references": {
+      "Gurobi": [
+        "gurobi"
+      ],
+      "UnitCommitment.jl": [
+        "ucjl"
+      ],
+      "Decomposition": [
+        "dantzig",
+        "muckstadt"
+      ],
+      "FERC, California": [
+        "knueven",
+        "ferc"
+      ],
+      "RTS-GMLC": [
+        "rts"
+      ],
+      "Tejada-Arango": [
+        "tejada"
+      ],
+      "OR-Library": [
+        "beasley",
+        "frangioni"
+      ],
+      "Power networks": [
+        "matpower",
+        "josz",
+        "fliscounakis",
+        "pstca"
+      ]
+    }
+  },
+  {
+    "id": "acopf",
+    "color": "#ffd60a",
+    "title": "AC optimal power flow",
+    "text": "The cheapest way to run a power grid under the full physics of alternating current, on networks with up to 78,484 buses.",
+    "headline": "AC optimal power flow in seconds",
+    "date": "December 28, 2026",
+    "deck": "Our new CPU-based solver handles a 78,484-bus power network in about two seconds, using eight CPU cores. MadNLP, on average the fastest of the other solvers we tested, takes {{rival_largest}} on the same CPU model. Even on an NVIDIA H100 GPU, it takes about eight seconds.",
+    "caption": "Figure 1. Both solve the same problem<span class=\"live\">, and the clocks run in real time</span>. Both run on the same CPU model, an AMD EPYC 9654, and MadNLP uses the linear solver MA27. The drawing shows the cheapest power flow in the chosen network. Each stroke is a power line: the more power it carries, the thicker it is.",
+    "why": "Our solver solves all {{n}} cases of the PGLib-OPF benchmark. Using eight CPU cores, it also outperforms MadNLP running on an H100 GPU on every case.",
+    "comparisons": [
+      {
+        "key": "all",
+        "label": "All instances",
+        "ours": "acopf-1e-6",
+        "baseline": "madnlp",
+        "than": "faster than MadNLP on average, on the same CPU model",
+        "note": "An unsolved instance counts as ten minutes.",
+        "rivals": [
+          {
+            "name": "madnlp",
+            "label": "MadNLP (MA27)",
+            "short": "MadNLP"
+          },
+          {
+            "name": "madnlp-mumps",
+            "label": "MadNLP (MUMPS)",
+            "short": "MadNLP"
+          },
+          {
+            "name": "ipopt",
+            "label": "Ipopt (MA27)",
+            "short": "Ipopt"
+          },
+          {
+            "name": "ipopt-mumps",
+            "label": "Ipopt (MUMPS)",
+            "short": "Ipopt"
+          },
+          {
+            "name": "gurobi-14",
+            "label": "Gurobi 14"
+          }
+        ]
+      }
+    ],
+    "references": {
+      "PGLib-OPF": [
+        "pglib"
+      ],
+      "MadNLP": [
+        "madnlp"
+      ],
+      "Ipopt": [
+        "ipopt"
+      ],
+      "Gurobi": [
+        "gurobi"
+      ],
+      "MA27": [
+        "ma27"
+      ],
+      "MUMPS": [
+        "mumps"
+      ]
+    },
+    "shift_s": 0
+  },
+  {
+    "id": "mpc",
+    "color": "#6fd0ff",
+    "title": "Model predictive control",
+    "text": "How a robot or rocket should move, with its plan updated many times per second.",
+    "shift_s": 0,
+    "main": "rocket",
+    "headline": "Replanning a simulated rocket landing",
+    "deck": "A rocket is descending to one side of the landing pad. How much thrust should it use, and in which direction, to touch down gently on target? We explore this question with a simplified example from the TinyMPC project.",
+    "date": "December 28, 2026",
+    "caption": "Figure 1. A simulated landing using our solver<span class=\"live\">, shown in real time</span>. The dotted line shows the planned path, updated 20 times per second. The bars compare the average time per update with the best alternative for each look-ahead, on one core of the same AMD EPYC 9474F processor.",
+    "comparisons": [
+      {
+        "key": "all",
+        "label": "Time per control step",
+        "ours": "ampc",
+        "baseline": [
+          "tinympc-fastest-build",
+          "clarabel-0.11.1",
+          "daqp-0.12.1",
+          "hpipm-0.1.4",
+          "osqp-1.0.0",
+          "piqp-0.8.2",
+          "qpoases-3.2.2",
+          "ecos-2.0.10",
+          "qoco-0.3.2",
+          "scs-3.4.0"
+        ]
+      },
+      {
+        "key": "random",
+        "label": "Random tracking",
+        "prefix": "random_qp/",
+        "ours": "ampc",
+        "rivals": [
+          {
+            "name": "tinympc-fastest-build",
+            "label": "TinyMPC"
+          },
+          {
+            "name": "clarabel-0.11.1",
+            "label": "Clarabel"
+          },
+          {
+            "name": "daqp-0.12.1",
+            "label": "DAQP"
+          },
+          {
+            "name": "hpipm-0.1.4",
+            "label": "HPIPM"
+          },
+          {
+            "name": "osqp-1.0.0",
+            "label": "OSQP"
+          },
+          {
+            "name": "piqp-0.8.2",
+            "label": "PIQP"
+          },
+          {
+            "name": "qpoases-3.2.2",
+            "label": "qpOASES"
+          }
+        ]
+      },
+      {
+        "key": "safety",
+        "label": "Safety filter",
+        "prefix": "safety_filter/",
+        "ours": "ampc",
+        "rivals": [
+          {
+            "name": "tinympc-fastest-build",
+            "label": "TinyMPC"
+          },
+          {
+            "name": "clarabel-0.11.1",
+            "label": "Clarabel"
+          },
+          {
+            "name": "daqp-0.12.1",
+            "label": "DAQP"
+          },
+          {
+            "name": "hpipm-0.1.4",
+            "label": "HPIPM"
+          },
+          {
+            "name": "osqp-1.0.0",
+            "label": "OSQP"
+          },
+          {
+            "name": "piqp-0.8.2",
+            "label": "PIQP"
+          },
+          {
+            "name": "qpoases-3.2.2",
+            "label": "qpOASES"
+          }
+        ]
+      },
+      {
+        "key": "rocket",
+        "label": "Rocket landing",
+        "than": "faster than the best of five other solvers on simulated rocket landings",
+        "prefix": "rocket/",
+        "ours": "ampc",
+        "rivals": [
+          {
+            "name": "tinympc-fastest-build",
+            "label": "TinyMPC"
+          },
+          {
+            "name": "clarabel-0.11.1",
+            "label": "Clarabel"
+          },
+          {
+            "name": "ecos-2.0.10",
+            "label": "ECOS"
+          },
+          {
+            "name": "qoco-0.3.2",
+            "label": "QOCO"
+          },
+          {
+            "name": "scs-3.4.0",
+            "label": "SCS"
+          }
+        ]
+      }
+    ],
+    "why": "The previous plan already indicates which constraints are likely to matter, so one or two refinement steps are usually enough.",
+    "references": {
+      "TinyMPC": [
+        "tinympc",
+        "conic"
+      ],
+      "Rocket model": [
+        "altro"
+      ],
+      "Clarabel": [
+        "clarabel"
+      ],
+      "DAQP": [
+        "daqp"
+      ],
+      "ECOS": [
+        "ecos"
+      ],
+      "HPIPM": [
+        "hpipm"
+      ],
+      "OSQP": [
+        "osqp"
+      ],
+      "PIQP": [
+        "piqp"
+      ],
+      "QOCO": [
+        "qoco"
+      ],
+      "qpOASES": [
+        "qpoases"
+      ],
+      "SCS": [
+        "scs",
+        "scs3"
+      ]
+    }
+  },
+  {
+    "id": "go1",
+    "color": "#d2c4ff",
+    "title": "Security-constrained optimal power flow",
+    "label": "GO Challenge 1",
+    "text": "<strong>Challenge 1 of ARPA-E’s Grid Optimization (GO) Competition.</strong> The cheapest plan for one moment in time that still works if a line or a generator fails.",
+    "why": "The final cases were new to the teams but publicly available when we built our solver.",
+    "tile": "<em>{{share}}</em> of plans <i>beat every team</i>",
+    "highlight": {
+      "big": "{{share}}",
+      "text": "of {{n}} final cases yielded a cheaper plan than any team’s published result."
+    },
+    "shift_s": 0,
+    "headline": "Cheap power that survives a failure",
+    "deck": "If a power line fails, others have to take over its load. In a competition by ARPA-E, teams looked for the cheapest plans that are ready for this. In {{better}} of {{n}} final cases, our solver found a cheaper one than any team.",
+    "date": "December 28, 2026",
+    "caption": "Figure 1. The bars show the four teams whose plans were closest to ours. The drawing shows a small example grid: circles are plants with their price per megawatt-hour, squares are cities, and the numbers inside are megawatts. Choose a plan, and click a line to let it fail.",
+    "references": {
+      "Official data": [
+        "godata1"
+      ],
+      "Overview": [
+        "aravena"
+      ]
+    }
+  },
+  {
+    "id": "go2",
+    "color": "#bda9ff",
+    "title": "Security-constrained optimal power flow with flexible demand",
+    "label": "GO Challenge 2",
+    "text": "<strong>Challenge 2 of the GO Competition.</strong> As in Challenge 1, the plan has to survive failures. But consumers can also use less power for a price, and some plants can start fast.",
+    "tile": "<em>{{share}}</em> of plans <i>beat every team</i>",
+    "why": "An earlier version, completed before we downloaded the final scenarios, found a better plan in {{first_better}} of {{n}} scenarios.",
+    "highlight": {
+      "big": "{{share}}",
+      "text": "of {{n}} final scenarios yielded a better plan than any team’s published result."
+    },
+    "shift_s": 0,
+    "headline": "When customers help keep the lights on",
+    "deck": "If a power line fails, some customers can use less for a while, and some plants can start. In an ARPA-E competition, teams looked for the best plans that count on this. In {{better}} of {{n}} final scenarios, our solver found a better one than any team.",
+    "date": "December 28, 2026",
+    "caption": "Figure 1. The bars show the four teams whose plans were closest to ours. The drawing shows a small example grid: circles are plants with their price per megawatt-hour, squares are cities, and the numbers inside are megawatts. Choose fixed or flexible demand, and click a line to let it fail.",
+    "references": {
+      "Official data": [
+        "godata2"
+      ]
+    }
+  },
+  {
+    "id": "go3",
+    "color": "#a78eff",
+    "title": "Security-constrained AC unit commitment",
+    "label": "GO Challenge 3",
+    "text": "<strong>Challenge 3 of the GO Competition.</strong> Which plants should run and how much they should produce over up to seven days, while keeping the grid ready for a line failure.",
+    "why": "The final scenarios were new to the teams but publicly available when we built our solver.",
+    "tile": "<em>{{share}}</em> of plans <i>beat every team</i>",
+    "highlight": {
+      "big": "{{share}}",
+      "text": "of {{n}} final scenarios yielded a better plan than any team’s published result."
+    },
+    "shift_s": 0,
+    "headline": "Days of grid operation in one plan",
+    "deck": "Which plants run, how much do they produce, and what if a line fails? In the final of an ARPA-E competition, teams planned up to seven days at once. In {{better}} of {{n}} scenarios, our solver found a better plan than any team.",
+    "date": "December 28, 2026",
+    "caption": "Figure 1. The bars show the four teams whose results were closest to ours, by planning horizon. Shorter is better. The drawing shows a small example grid at four times of a day: circles are plants, dashed ones are off, squares are cities, and the numbers are megawatts. If any one line fails, the others can take over.",
+    "references": {
+      "Official data": [
+        "godata3"
+      ],
+      "Overview": [
+        "holzer"
+      ]
+    }
+  }
+]

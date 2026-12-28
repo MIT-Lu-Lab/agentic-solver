@@ -1,0 +1,171 @@
+<header class="front"><div class="in">
+<div class="site"><div><a href="index.html">Agentic Solver</a></div><nav aria-label="Homepage sections">{{nav}}</nav></div>
+<div class="top"><h1>What if every problem had its own solver?</h1>
+<div class="intro">
+<p>Organizations often apply optimization through a familiar process: they turn a real-world problem into a mathematical model and pass it to a general-purpose solver.</p>
+<p>Every problem also has its own structure. An algorithm designed around that structure can be orders of magnitude faster. Historically, few organizations had enough optimization specialists to build a dedicated solver for each application.</p>
+<p>At MIT Lu Lab, we’re exploring how agentic AI can change that. We’ve built and tested solvers for applications ranging from portfolio optimization to radiation therapy planning. In this series, we share what we’ve learned about turning problem structure into speed.</p>
+</div>
+</div>
+<div class="group"><h2>Six Optimization Applications</h2>
+<p>Our main experiments focus on six applications, from portfolio optimization to power-grid operation. Then we use AI to build a dedicated solver by exploiting the <strong>structure of each optimization problem</strong>. We compare its speed and solution quality with established solvers on test problems.</p></div>
+<div class="tiles six">{{tiles}}</div>
+<div class="group"><h2>Grid Optimization Competition</h2>
+<p>The <a href="https://arxiv.org/html/2411.12033v1#S1">Grid Optimization (GO) Competition</a> was sponsored by the U.S. Department of Energy’s ARPA-E and led by Pacific Northwest National Laboratory, with partners from national laboratories and universities. Its goal was to develop better algorithms for reliable, economical power-grid operation and bring them into practical use.</p>
+<p>The competition posed three challenges in optimal power flow and unit commitment, with finals in <a href="go1.html">2019</a>, <a href="go2.html">2021</a> and <a href="go3.html">2023</a>. We compare our solutions with the participating teams’ published results from those events. Several years have passed, and their solvers may have improved since.</p>
+<p>Our solvers for all three challenges reuse the linear algebra kernel of our <a href="acopf.html">AC optimal power flow (ACOPF) solver</a>, with algorithms tailored to each challenge.</p>
+<p>Time limits varied by challenge and division. Most of our instances were solved well within their respective time limits. For Challenges 1, 2 and 3, median solve times were {{go1.typical_time}}, {{go2.typical_time}} and {{go3.typical_time}}. Each challenge page gives the limits, sources and timing details.</p></div>
+<div class="tiles three">{{competition}}</div>
+</div></header>
+<main id="problems">
+{{bands}}
+</main>
+<div class="in method">
+<section id="how">
+<h2>How it works</h2>
+<div class="halves">
+<p>First, we <strong>model the decision</strong>. We work with the people making it to translate their choices, goals and requirements into mathematical variables, an objective and constraints. Next, we <strong>find the structure</strong> by looking for patterns in the model. For example, which parts of the problem can we solve independently?</p>
+<p>We then <strong>turn structure into speed</strong> by designing an algorithm around what we found. If parts of the problem are independent, the solver can work on them in parallel. Finally, we <strong>check the solution</strong> against the original constraints and assess its quality, using optimality bounds where available.</p>
+</div>
+<p class="workflow-review"><strong>Would the plan work in practice?</strong> That question goes back to the people who defined the problem. If the model missed a requirement, we revise it and solve again.</p>
+<p class="workflow-focus"><strong>This blog series focuses on steps 2 and 3.</strong> We show how we work with a frontier AI model to spot these patterns and turn them into faster solvers.</p>
+<div class="workflow">
+<fieldset>
+<legend>Choose an example to follow through the four steps</legend>
+<label><input type="radio" name="example" value="portfolio" checked><span>Portfolio optimization</span></label>
+<label><input type="radio" name="example" value="radiation"><span>Radiation planning</span></label>
+<label><input type="radio" name="example" value="traffic"><span>Traffic assignment</span></label>
+<label><input type="radio" name="example" value="plants"><span>Unit commitment</span></label>
+<label><input type="radio" name="example" value="acopf"><span>AC optimal power flow</span></label>
+<label><input type="radio" name="example" value="rocket"><span>Rocket landing</span></label>
+</fieldset>
+<ol role="list" aria-label="Four steps in optimization" aria-live="polite">
+<li>
+<svg viewBox="0 0 48 48" aria-hidden="true">
+<path d="M4 6h29v20H17l-8 7v-7H4zM33 15h11v21h-5v7l-8-7H20v-5"/>
+<path d="M11 13h15M11 19h9"/>
+</svg>
+<h3>1. Model the decision</h3>
+<p data-case="portfolio">A portfolio manager and a trader agree on what to sell by the closing bell. The model chooses how much to sell in each interval, balancing risk and trading costs.</p>
+<p data-case="radiation">An oncologist and a planner agree on dose targets and limits. The model chooses beam settings that bring the tumor dose close to its target while protecting nearby organs.</p>
+<p data-case="traffic">A city plans to close a bridge for repairs. Planners use trip data and road capacities to predict which routes drivers will take and where traffic will build up.</p>
+<p data-case="plants">A grid operator forecasts tomorrow’s demand and knows the costs and limits of every power plant. The model chooses which plants run in each hour, at the lowest total cost.</p>
+<p data-case="acopf">A grid operator needs to meet demand right now. How much power should each generator produce to keep costs low while respecting voltage and line limits?</p>
+<p data-case="rocket">An engineer sets the requirements for a gentle landing in simulation. The controller chooses thrust commands to reach the pad at low speed while respecting limits on thrust magnitude and direction.</p>
+</li>
+<li class="focus-step">
+<svg viewBox="0 0 48 48" aria-hidden="true">
+<path d="M24 15v9M9 32v-8h30v8M24 24v8"/>
+<rect x="18" y="4" width="12" height="11"/>
+<circle cx="9" cy="37" r="5"/><circle cx="24" cy="37" r="5"/><circle cx="39" cy="37" r="5"/>
+</svg>
+<h3>2. Find the structure</h3>
+<p data-case="portfolio">The manager identifies the rules that apply across the fund. With the AI model, we trace how six risk factors, a budget and an exposure limit link about 4,000 stocks.</p>
+<p data-case="radiation">We examine the equations with the AI model. Many variables simply record how far each dose is from its target. Once we know the beam settings, we can calculate those values directly.</p>
+<p data-case="traffic">Drivers from different neighborhoods face the same choice between two roads that split and rejoin. The total traffic on each road determines which one is faster.</p>
+<p data-case="plants">We use AI to identify what connects the plants. Each has its own operating rules, but together they must meet demand and keep enough power in reserve every hour.</p>
+<p data-case="acopf">When demand changes slightly, the grid connections often stay the same. The previous generator outputs and voltages give us a good starting point for the next plan.</p>
+<p data-case="rocket">The controller replans every 50 milliseconds. We use AI to compare successive plans and identify which thrust limits repeatedly shape the solution.</p>
+</li>
+<li class="focus-step">
+<svg viewBox="0 0 48 48" aria-hidden="true">
+<path d="M6 37a20 20 0 1 1 36 0H6zM24 8v5M10 14l4 4M4 27h6M38 27h6M26 26l11-13"/>
+<circle cx="24" cy="28" r="3"/>
+</svg>
+<h3>3. Turn structure into speed</h3>
+<p data-case="portfolio">Our solver processes stocks in parallel and solves for just eight shared values per period. On ten-period plans, it was <strong>{{portfolio.multi.speedup}} faster</strong> than {{portfolio.multi.rival}} on average.</p>
+<p data-case="radiation">Solving for the beam settings first makes the problem much smaller. Across {{cancer.main.n}} instances, our solver was <strong>{{cancer.main.speedup}} faster</strong> than {{cancer.main.rival}} on average.</p>
+<p data-case="traffic">The solver balances traffic between the two roads once for everyone. On three new city networks, it was <strong>{{traffic.main.speedup}} faster</strong> than open-TNM, the fastest of {{traffic.rivals}} alternatives on average.</p>
+<p data-case="plants">The solver puts a price on power and reserve, so that each plant can find its own best schedule in parallel. Across {{uc.all.n}} instances, it was <strong>{{uc.all.speedup}} faster</strong> than {{uc.all.rival}} on average.</p>
+<p data-case="acopf">The solver starts from the previous plan. When we varied demand at each location by up to 1%, it was <strong>{{acopf.warm_all}} faster</strong> on average than starting from scratch.</p>
+<p data-case="rocket">The solver uses the last plan to predict which limits matter next, saving rounds of corrections. Across {{mpc.rocket.n}} simulated landings, it was <strong>{{mpc.rocket.speedup}} faster</strong> on average than the fastest alternative for each landing.</p>
+</li>
+<li>
+<svg viewBox="0 0 48 48" aria-hidden="true">
+<path d="M20 42H7V6h25l7 7v6M31 6v9h8M13 15h11M13 22h9M13 29h4"/>
+<circle cx="33" cy="33" r="11"/><path d="M27 33l4 4 8-9"/>
+</svg>
+<h3>4. Check the solution</h3>
+<p data-case="portfolio">Independent code uses the original market data to recompute the objective, check every constraint and measure how close the plan is to the best possible result.</p>
+<p data-case="radiation">The benchmark’s independent checker tests the full solution against the original dose constraints and measures how close it is to the best possible objective value.</p>
+<p data-case="traffic">An independent program checks the routes against the original trip and road data. The time drivers could save by switching routes must be less than one millionth of total travel time.</p>
+<p data-case="plants">Separate public code tests every plan against the original rules for plants, power lines and reserve. A proven bound shows how close its cost is to the best possible one.</p>
+<p data-case="acopf">An independent program recomputes power flows and costs from the original grid data. It checks that supply meets demand and that voltages and line flows stay within limits.</p>
+<p data-case="rocket">We check that the plan respects the original limits and compare the first thrust command with a high-accuracy solution. That’s the command the simulation actually uses.</p>
+</li>
+</ol>
+</div>
+</section>
+<section id="overfitting">
+<h2>How do we avoid overfitting?</h2>
+<div class="halves">
+<div>
+<p>AI agents are remarkably good at hitting a clear target like “minimize average solve time on this benchmark.” A central challenge is getting those gains to carry over to new data.</p>
+<p>We’ve seen the same pattern repeatedly. Solve times drop as the code fills up with <code>if</code> and <code>else</code> branches tailored to individual test cases. Run the same model with fresh inputs, and much of the speedup can disappear. That’s a classic sign of <strong>overfitting</strong>.</p>
+</div>
+<div>
+<p>This is where human guidance and experience help. We ask the AI model, <strong>“What structure in the problem enables this speedup? How does the algorithm use it?”</strong> Then we ask it to simplify the code, replacing special cases with a general rule wherever possible.</p>
+<p>In our experience, <strong>simpler code built around a clear mathematical principle tends to generalize better.</strong> Even if it’s a little slower on the original benchmark, it’s often more robust in practice and easier to maintain over time.</p>
+</div>
+</div>
+</section>
+<section id="compare">
+<h2>How do we compare results?</h2>
+<div class="rules">
+<div><h3>1. Solution quality and speed</h3><p>We compare the solvers we build with AI against established solvers using the same benchmark data. An instance counts as solved only if its solution meets the specified accuracy requirements. Unsolved instances remain in the comparison: we count their time as the time limit or, if there is none, the time until the solver stopped.</p><p>For the Grid Optimization Competition, we compare each of our plans with the best published result that any team achieved for the same case. These comparisons measure solution quality; the different hardware and experimental conditions do not support a direct comparison of solve times.</p></div>
+<div><h3>2. Does it solve the real problem?</h3><p>More importantly, we ask practitioners to judge whether they can use the solution in their work. If it falls short, we revise the model or algorithm based on their feedback, solve again and ask them to review the new result.</p></div>
+</div>
+</section>
+<section id="lessons">
+<h2>What we’ve learned so far</h2>
+<div class="rules">
+<div>
+<h3>1. Problem structure can turn minutes into milliseconds</h3>
+<p>Once we see the structure, we can reformulate the model to eliminate variables, decompose the problem into smaller pieces or build a specialized solver around a recurring calculation. Take portfolio optimization. {{portfolio.multi.rival}} and our solver both use interior-point methods for ten-period plans. The difference lies in the computation within each step. Our solver processes thousands of stocks in parallel, then solves for just eight shared values per period. On the same processor, total solve time for all {{portfolio.multi.n}} plans fell <strong>from about {{portfolio.multi.base_total}} to {{portfolio.multi.ours_total}}</strong>.</p>
+</div>
+<div>
+<h3>2. Avoiding overfitting is a central challenge for agentic solvers</h3>
+<p>A frontier AI model can often cut solve times quickly on a well-defined benchmark. The harder part is making sure the speedup carries over to new data. We ask the model to explain what structure makes the solver faster and to replace special cases with a simpler, more general rule. Then we test the idea on fresh inputs. On three city networks we set aside during development, our traffic solver was <strong>{{traffic.main.speedup}} faster</strong> than open-TNM, the fastest of {{traffic.rivals}} alternatives on average.</p>
+</div>
+<div>
+<h3>3. We need to work directly with practitioners</h3>
+<p>Getting an answer in time used to be one of the hardest parts of optimization. As solver development gets faster, the biggest challenges may shift to modeling, data and evaluation. For example, what information will a trading desk have when it needs to act? Can traders execute the orders our model proposes? To find out, we need to work with traders from the first sketch of the model to the final plan.</p>
+</div>
+<div>
+<h3>4. The whole workflow is changing</h3>
+<p>A few months ago, we could hardly imagine building solvers this way. Over the next year, AI could change how we prepare data, formulate problems and check solutions just as quickly. We have a chance to rethink every step. The challenge is figuring out where human judgment will matter most. That’s what makes this such an exciting time to work in operations research.</p>
+</div>
+<div>
+<h3>5. Foundation models are improving fast</h3>
+<p>In October 2026, building a high-performance solver with AI took a great deal of human guidance. We often had to supply the key idea behind the speedup, such as how to split a problem into smaller pieces that the solver could handle in parallel. Just two months later, we’ve seen newer models come up with those ideas themselves and turn them into working solvers.</p>
+</div>
+</div>
+</section>
+<section id="acknowledgments">
+<h2>Acknowledgments</h2>
+<div class="halves">
+<div>
+<p>We’re especially grateful to the practitioners and researchers who shaped these experiments by sharing what they’ve learned in their work.</p>
+<p>Sungho Shin at MIT and the team at GE Vernova helped us understand the challenges of operating power grids. Yilun Jiang taught us how risk and uncertainty shape portfolio optimization. From Dr. Masoud Zarepisheh at Memorial Sloan Kettering Cancer Center, we learned how clinical teams plan radiation therapy for patients with cancer.</p>
+</div>
+<div>
+<p>We also thank the NVIDIA cuOpt team for their longstanding support and for providing the GPU resources we used in our experiments.</p>
+</div>
+</div>
+</section>
+<section id="cite">
+<h2>How to cite</h2>
+<p>Haihao Lu, Zedong Peng and Jinwen Yang. <em>Agentic Solver: What If Every Problem Had Its Own Solver?</em> MIT Lu Lab, December 2026. <span class="url">https://mit-lu-lab.github.io/agentic-solver/</span></p>
+<div class="bibtex"><button type="button" hidden>Copy BibTeX</button><pre>@misc{lu2026agentic,
+  title        = {{Agentic Solver}: What If Every Problem Had Its Own Solver?},
+  author       = {Lu, Haihao and Peng, Zedong and Yang, Jinwen},
+  year         = {2026},
+  month        = dec,
+  howpublished = {\url{https://mit-lu-lab.github.io/agentic-solver/}}
+}</pre></div>
+<p>Each application page lists the sources of its data and the solvers used for comparison.</p>
+</section>
+
+</div>
+<footer><div class="in"><b>Agentic Solver</b><span>MIT Lu Lab</span></div></footer>
+<script src="site.js"></script>

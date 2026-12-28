@@ -1,0 +1,86 @@
+<p class="first">Which power plants should run over the next hours or days, and how much should each one produce? In the third challenge of ARPA-E’s Grid Optimization (GO) Competition, teams had to answer both questions together, for a whole power grid with the full physics of alternating current.</p>
+<p>We ran our solver on all {{total}} public scenarios of the final. <strong>In {{better}} of the {{n}} scenarios that we can compare, its plan was worth more than the best plan of any team.</strong> The scenarios were new to the teams, but they were public when we built our solver.</p>
+
+<section id="why">
+<h2>Why this matters</h2>
+<p>Imagine you’re planning tomorrow’s power supply for a city. With strong winds in the forecast, you could save money by drawing power from distant wind farms and shutting down a local plant overnight. If a transmission line fails before the morning peak, could you restart that plant in time?</p>
+<p>Grid operators often choose which plants to run using a simplified model, then check power flows and voltages in more detail. That second check can reveal that a local plant needs to stay online to keep voltages within limits. By then, the whole overnight schedule may need to change.</p>
+<p><em>Security-constrained AC unit commitment</em> brings those decisions together. For each period, the model chooses which plants run and how much they produce, accounts for the physics of alternating current and checks what happens if a line fails.</p>
+<p>On the largest competition grid, with {{largest}} connection points, a 48-hour plan faced {{failures}} possible line outages in each hour. That’s nearly 1.3 million combinations of hour and outage to check.</p>
+<p>Across the public scenarios, the median time to a <strong>first complete plan was {{first}}</strong>. With an early schedule in hand, the operator could compare the cost of keeping the local plant online with the cost of bringing in power over another line.</p>
+</section>
+
+<section id="problem">
+<h2>What did the teams have to solve?</h2>
+<p>A plan covers 18 to 48 periods. For each of them, it sets which plants are on, how much they produce, how much reserve they hold, the voltages, and which lines are switched off. Every line on a list may fail, one at a time.</p>
+<p>The score is the value of the electricity to consumers minus all costs and penalties, so higher is better. There were three divisions:</p>
+<div class="scroll"><table class="narrow"><thead><tr><th>Division</th><th>Looks ahead</th><th>Periods</th><th>Time limit</th></tr></thead><tbody>
+<tr><th>D1, real time</th><td>8 hours</td><td>18</td><td>10 minutes</td></tr>
+<tr><th>D2, day ahead</th><td>48 hours</td><td>48</td><td>2 hours</td></tr>
+<tr><th>D3, week ahead</th><td>7 days</td><td>42</td><td>4 hours</td></tr>
+</tbody></table></div>
+<p>These wall-clock limits are documented in the <a href="https://data.openei.org/files/5997/The%20GO%20Competition%20Sandbox.pdf">official execution guide</a>. Only D1 has a ten-minute limit.</p>
+</section>
+
+<section id="solver">
+<h2>How does the solver work?</h2>
+<div class="slab"><p class="big">We used a frontier AI model to build a CPU-based solver that splits the schedule into one small problem per plant.</p>
+<p>Prices coordinate the plants, and the full equations of the grid tie everything back together. The solver uses the same idea as our <a href="uc.html">solver for unit commitment</a> and the same linear algebra core as our <a href="acopf.html">solver for AC optimal power flow</a>.</p></div>
+<ol class="steps">
+<li><strong>Relax.</strong> Solve every period as if plants could be partly on. This gives prices for energy and reserves.</li>
+<li><strong>Schedule.</strong> For each plant and flexible consumer, find the best schedule at these prices, with all rules for switching on and off.</li>
+<li><strong>First complete plan.</strong> Solve the full equations for every period with that schedule.</li>
+<li><strong>Improve in rounds.</strong> Find the failures that overload a line, add them as limits, update the schedules and solve again. Changes that lower the score are taken back.</li>
+<li><strong>When the rounds stop helping,</strong> try pairs of changes, switch lines off and start again from other prices.</li>
+</ol>
+<div class="numbers">
+<div><span class="big">{{first}}</span><p>median time to the first complete plan</p></div>
+<div><span class="big">{{near}}</span><p>median time until the score is within 0.01% of the final one</p></div>
+</div>
+<p>Most runs then use the rest of their time limit to look for small improvements. The median recorded total was {{typical_time}}, and {{under_ten}} of {{total}} public scenarios finished in less than ten minutes. This is the total run time, distinct from the earlier first-plan and nearly-final times above. Some larger cases used much longer budgets; the slowest run took {{longest}}.</p>
+</section>
+
+<section id="results">
+<h2>How good are the plans?</h2>
+<p>Challenge 3’s final took place in 2023. Our comparison uses the participating teams’ results from that event, as published in the <a href="https://data.openei.org/submissions/5997">official results spreadsheets</a>. Several years have passed; the teams’ algorithms and implementations may have improved since. We have not rerun their current solvers.</p>
+<p>We compared each plan with the best one of any team for the same scenario. Ours was better in {{better}} of {{n}} scenarios, typically by {{gain}}. In {{invalid}} scenarios on the largest grid, no team had a valid plan with a positive value.</p>
+{{grids}}
+<p class="cap">Table 1. Median gain over the best team, and in how many scenarios our plan was better. The best team differs from scenario to scenario. The gains on the largest grid leave out the {{invalid}} scenarios without a valid plan of a team.</p>
+<p>A team was better in {{worse}} scenarios, by at most {{behind}}. Of these, {{close}} are on the grid with 2,000 buses. Our results there vary by up to 0.04% from run to run, so some of these are close calls.</p>
+</section>
+
+<section id="fair">
+<h2>Is this a fair comparison?</h2>
+<p>Only in part. We compare how good the plans are, not how fast we found them. Even so, we had advantages that the teams didn’t:</p>
+<ul class="steps">
+<li><strong>We knew the scenarios.</strong> They were new to the teams in the final. We could download them, and we developed the solver on some of them.</li>
+<li><strong>We chose our time limits.</strong> We set the limit and the number of cores for each group of scenarios. All runs stayed within the limits of the competition.</li>
+<li><strong>The computers were different.</strong> The teams ran on the computers of the competition. Solve times can’t be compared.</li>
+</ul>
+<p>We used the same program for every scenario, without special settings for single ones. We ran each scenario once, except the {{again}} on the grid with 2,000 buses. With our first time limits of at most 30 minutes, a team was better in {{again_worse}} of them. So we ran all {{again}} a second time, with limits close to those of the competition. Now a team is better in {{close}}. This page shows the second results for all {{again}}, whether better or worse.</p>
+</section>
+
+<section id="accuracy">
+<h2>Who checked the plans?</h2>
+<p>The official evaluator of the competition accepted all {{total}} plans. Its scores match ours to at least ten digits.</p>
+<div class="numbers">
+<div><span class="big">{{total}} of {{total}}</span><p>plans accepted by the official evaluator</p></div>
+<div><span class="big">{{penalty}}</span><p>of the score is lost to penalties, in the median scenario</p></div>
+</div>
+</section>
+
+<section id="hardware">
+<h2>What hardware does it need?</h2>
+<p>Each run used 1 to 16 processor cores and at most {{longest}}, on Intel Xeon E5-2690 v4 or AMD EPYC 7352 processors that were shared with other users. The largest grid needs up to 46 GB of memory.</p>
+</section>
+
+<section id="limits">
+<h2>What are its limits?</h2>
+<p>The plans are good, but not proven to be the best. The solver doesn’t calculate how far a plan is from the best possible one. A tenth grid of the final, with 6,708 buses, isn’t public, so we couldn’t test it.</p>
+</section>
+
+<section id="times">
+<h2>All results</h2>
+{{results}}
+<p class="cap">Amounts are in dollars over the whole planning time. Our value is the value to consumers minus the five columns after it. Times are in seconds from the start of the run. Scenario 16 of the grid with 617 buses is public but wasn’t part of the final. The results of the teams come from the <a href="https://data.openei.org/submissions/5997">official data of Challenge 3</a>.</p>
+</section>

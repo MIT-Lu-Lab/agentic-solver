@@ -1,0 +1,14 @@
+[deps]
+ExaModels = "1037b233-b668-4ce9-9b63-f9f681f55dd2"
+ExaModelsPower = "2fff4b78-0b6c-428d-bac8-85ccea8c4bdf"
+MadNLP = "2621e9c9-9eb4-46b1-8089-e8c72242dfb6"
+NLPModelsIpopt = "f4238b75-b362-5c4c-b852-0801c9a21d71"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+
+[compat]
+ExaModels = "=0.15.0"
+ExaModelsPower = "=0.4.8"
+MadNLP = "=0.12.1"
+NLPModelsIpopt = "=0.12.0"
+julia = "1.12"

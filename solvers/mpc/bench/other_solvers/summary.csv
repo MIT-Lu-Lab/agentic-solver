@@ -1,0 +1,69 @@
+family,split,solver,settings,sequences,feasible_solved,worst_sequence,rejected,common,solved_common,geomean_us,geomean_total_us,geomean_total_us_all,iterations_max,violation_max,gap_max,speedup,speedup_min,speedup_max,speedup_all,speedup_all_min,speedup_all_max
+random_qp,dev,ampc,,24,1.0000,1.0000,0,4434,4434,0.2213,0.2213,0.2223,2,0,1.2e-09,1,1,1,1,1,1
+random_qp,dev,clarabel-0.11.1-pypi-wheel,clarabel gap_rel=1e-2 refine=0 equilibrate=0,24,1.0000,1.0000,0,4434,4434,253,273.1,273.9,4,6.7e-05,0.00033,1234,668.5,2348,1232,668.5,2348
+random_qp,dev,daqp-0.12.1,daqp_multistage target=HASWELL shift=0,24,1.0000,1.0000,0,4434,4434,0.6064,2.941,2.954,6,4.4e-16,5.5e-11,13.29,5.453,29.34,13.29,5.453,29.34
+random_qp,dev,hpipm-0.1.4,hpipm target=HASWELL merge=0 mode=speed_abs mu0=0.3,24,1.0000,1.0000,0,4434,4434,18.67,19.49,19.55,5,0,0.0023,88.09,14.23,1667,87.95,14.01,1667
+random_qp,dev,osqp-1.0.0,osqp form=condensed check=10 shift=1 gap=0,24,1.0000,1.0000,0,4434,4434,120.1,120.5,120.7,120,9e-06,7e-08,544.5,51.09,1.018e+04,543,47.67,1.018e+04
+random_qp,dev,piqp-0.8.2,piqp target=HASWELL kkt=multistage gap_rel=1e-2 tau=0.995,24,1.0000,1.0000,0,4434,4434,91.14,98.39,98.71,5,3.7e-07,7.7e-05,444.6,236.5,1094,444.1,236.5,1094
+random_qp,dev,qpoases-3.2.2,qpoases options=mpc,24,1.0000,1.0000,0,4434,4434,8.999,8.999,9.055,5,8.9e-16,5.5e-11,40.66,9.628,304.3,40.74,9.641,304.3
+random_qp,dev,tinympc-fastest-build,,24,0.9919,0.8105,0,4434,4434,43.8,43.8,53.46,3921,0.0001,4.7e-06,197.9,24.93,1780,240.5,24.93,3683
+random_qp,heldout,ampc,,24,1.0000,1.0000,0,4460,4460,0.2276,0.2276,0.2279,3,2.4e-07,1.4e-09,1,1,1,1,1,1
+random_qp,heldout,clarabel-0.11.1-pypi-wheel,clarabel gap_rel=1e-2 refine=0 equilibrate=0,24,0.9998,0.9949,1,4460,4459,254,274,274.4,4,0.00031,0.00038,1204,725,2229,1204,725,2229
+random_qp,heldout,daqp-0.12.1,daqp_multistage target=HASWELL shift=0,24,1.0000,1.0000,0,4460,4460,0.6464,2.975,2.977,7,0,4.1e-11,13.07,5.515,27.58,13.06,5.411,27.58
+random_qp,heldout,hpipm-0.1.4,hpipm target=HASWELL merge=0 mode=speed_abs mu0=0.3,24,1.0000,1.0000,0,4460,4460,18.69,19.5,19.52,5,0,0.0034,85.68,14.17,1535,85.63,13.96,1535
+random_qp,heldout,osqp-1.0.0,osqp form=condensed check=10 shift=1 gap=0,24,1.0000,1.0000,0,4460,4460,119.5,119.8,119.9,130,5.6e-05,1e-07,526.5,47.02,1.017e+04,525.9,47.02,1.017e+04
+random_qp,heldout,piqp-0.8.2,piqp target=HASWELL kkt=multistage gap_rel=1e-2 tau=0.995,24,1.0000,1.0000,0,4460,4460,92.68,99.92,100,6,1.6e-06,0.00014,439.1,232.7,1017,438.8,228.5,1017
+random_qp,heldout,qpoases-3.2.2,qpoases options=mpc,24,1.0000,1.0000,0,4460,4460,9.21,9.21,9.22,6,4.4e-16,4.1e-11,40.47,9.567,290,40.45,9.567,290
+random_qp,heldout,tinympc-fastest-build,,24,0.9978,0.9474,0,4460,4460,57.11,57.11,57.64,3848,0.0001,3.3e-06,251,29.01,3285,252.9,29.01,3960
+rocket,dev,ampc,,9,1.0000,1.0000,0,2397,2397,1.74,1.74,1.956,21,0.0097,3e-05,1,1,1,1,1,1
+rocket,dev,clarabel-0.11.1-pypi-wheel,clarabel gap_rel=1e-2 refine=0 equilibrate=0,9,1.0000,1.0000,0,2397,2397,290.3,316.6,327.6,9,0.0047,0.0022,182,136.9,323.9,167.4,126.7,323.9
+rocket,dev,ecos-2.0.10,ecos cost=stage center=0 feastol=1e-6 gap_rel=1e-3 scale=1e-2,9,0.9996,0.9967,1,2397,2396,2596,2616,2658,28,9.1e-17,0.032,1504,1209,1842,1359,1179,1581
+rocket,dev,qoco-0.3.2,qoco reltol=1e-2 warm=1 refine=0 condense=16,9,0.9989,0.9967,3,2397,2396,95.67,97.81,102.9,8,0.036,0.0054,56.22,36.25,85.68,52.57,36.04,75.68
+rocket,dev,scs-3.4.0,scs lookback=0 tol=5e-3 reltol=1e-5 max_iter=20000,9,1.0000,1.0000,0,2397,2397,454.2,455.8,499.8,975,0.0079,0.00011,262,175,451.9,255.5,175,425.4
+rocket,dev,tinympc-fastest-build,,9,0.8848,0.7176,0,2397,2397,108.9,108.9,130.2,500,0.01,0.00097,62.62,32.43,117.2,66.55,32.43,131.4
+rocket,heldout,ampc,,9,1.0000,1.0000,0,2313,2313,1.717,1.717,1.998,27,0.0088,7.4e-07,1,1,1,1,1,1
+rocket,heldout,clarabel-0.11.1-pypi-wheel,clarabel gap_rel=1e-2 refine=0 equilibrate=0,9,1.0000,1.0000,0,2313,2313,294,320.3,335.2,8,0.0052,0.0036,186.5,139,315.6,167.8,129.3,315.6
+rocket,heldout,ecos-2.0.10,ecos cost=stage center=0 feastol=1e-6 gap_rel=1e-3 scale=1e-2,9,0.9982,0.9900,3,2313,2308,2529,2549,2610,27,9.1e-17,0.057,1484,1171,1808,1306,1150,1487
+rocket,heldout,qoco-0.3.2,qoco reltol=1e-2 warm=1 refine=0 condense=16,9,0.9985,0.9967,4,2313,2310,98.03,100.2,106.7,7,0.051,0.066,58.33,40.01,90.38,53.4,35.75,82.43
+rocket,heldout,scs-3.4.0,scs lookback=0 tol=5e-3 reltol=1e-5 max_iter=20000,9,1.0000,1.0000,0,2313,2313,437.1,438.7,485.8,1025,0.0093,4.2e-05,255.5,166.1,487,243.2,168.8,432.9
+rocket,heldout,tinympc-fastest-build,,9,0.8535,0.6179,1,2313,2312,109.8,109.8,136.8,499,0.01,0.017,63.96,32.53,126.9,68.48,33.35,150.7
+safety_filter,dev,ampc,,20,0.9925,0.9851,20,1196,1196,1.189,1.189,1.427,25,0.0036,0.15,1,1,1,1,1,1
+safety_filter,dev,clarabel-0.11.1-pypi-wheel,clarabel gap_rel=1e-2 refine=0 equilibrate=1,20,1.0000,1.0000,0,1196,1195,316.4,348.7,429,11,0.00018,0.0048,293.3,114.7,484.9,300.7,106.7,475.8
+safety_filter,dev,clarabel-0.11.1-pypi-wheel-split,clarabel gap_rel=1e-2 refine=0 equilibrate=1 split=1 stop=1,20,0.9992,0.9925,2,1196,1193,342.9,385.7,319.6,128,0.00016,0.054,324.4,116.8,563.7,224,108.6,351.5
+safety_filter,dev,clarabel-0.11.1-pypi-wheel-split-all,clarabel gap_rel=1e-2 refine=0 equilibrate=1 split=1,20,0.9992,0.9925,2,1196,1193,342.4,385.7,468.4,128,0.00016,0.054,324.4,116.2,565.5,328.3,108,547.8
+safety_filter,dev,daqp-0.12.1,daqp_single tol=1e-2,20,0.9985,0.9922,8,1196,1196,21.28,24.41,25.83,264,0.01,0.015,20.53,2.155,106.9,18.11,1.93,78.41
+safety_filter,dev,daqp-0.12.1-split,daqp tol=1e-3 split=1 stop=1,20,0.9992,0.9925,2,1196,1195,9.261,9.261,7.452,305,0.001,0.048,7.788,2.319,16.42,5.223,1.873,10.24
+safety_filter,dev,daqp-0.12.1-split-all,daqp tol=1e-2 split=1,20,0.9981,0.9845,5,1196,1196,6.474,8.369,8.52,268,0.01,0.12,7.039,2.229,12.87,5.972,1.836,9.231
+safety_filter,dev,hpipm-0.1.4,hpipm target=HASWELL merge=2 mode=speed_abs warm=2 pred_corr=1 split_step=0 mu0=30,20,0.9996,0.9925,1,1196,1195,55.59,56.32,129.5,16,0.0056,0.026,47.37,18.96,127.8,90.79,34.89,258
+safety_filter,dev,hpipm-0.1.4-split,hpipm target=HASWELL merge=0 mode=speed_abs warm=2 pred_corr=1 split_step=0 mu0=300 split=1 stop=1,20,0.9992,0.9922,2,1196,1195,48.25,48.25,49.04,125,0.0056,0.026,40.58,10.69,157.5,34.37,16.15,127.5
+safety_filter,dev,hpipm-0.1.4-split-all,hpipm target=HASWELL merge=0 mode=speed_abs warm=2 pred_corr=1 split_step=0 mu0=300 split=1,20,0.9992,0.9922,2,1196,1195,46.36,48.09,88.81,102,0.0056,0.026,40.45,10.64,157.5,62.25,16.08,199.8
+safety_filter,dev,osqp-1.0.0,osqp form=condensed check=10 gap=0 rho=0.01 infeasible=1e-3 max_iter=20000,20,0.9985,0.9690,4,1196,1195,260.9,262.2,316.1,4890,0.0098,0.039,220.5,43.66,3383,221.6,36.22,6302
+safety_filter,dev,osqp-1.0.0-split,osqp form=condensed check=10 gap=0 rho=0.01 shift=1 alpha=1.8 infeasible=1e-2 max_iter=20000 split=1 stop=1,20,0.9974,0.9922,1,1196,1195,252.9,252.9,204.6,17010,0.0093,0.013,212.7,39.38,1653,143.4,28.04,2081
+safety_filter,dev,osqp-1.0.0-split-all,osqp form=condensed check=10 gap=0 rho=0.01 shift=1 alpha=1.8 infeasible=1e-2 max_iter=20000 split=1,20,0.9974,0.9922,1,1196,1195,256.6,260,257.5,17010,0.0093,0.014,218.6,39.13,1713,180.5,27.88,2268
+safety_filter,dev,piqp-0.8.2,piqp target=HASWELL kkt=ldlt_cond gap_rel=1e-3 delta=1e-6,20,0.9996,0.9925,1,1196,1195,183.3,188.7,239.4,21,4.3e-06,0.27,158.7,61.82,233.3,167.8,57.45,248.7
+safety_filter,dev,piqp-0.8.2-split,piqp target=HASWELL kkt=ldlt_eq gap_rel=1e-3 delta=1e-6 split=1 stop=1,20,0.9981,0.9925,5,1196,1194,214.6,214.6,177.3,208,2.6e-05,0.27,180.5,60.65,294,124.3,56.4,190
+safety_filter,dev,piqp-0.8.2-split-all,piqp target=HASWELL kkt=ldlt_eq gap_rel=1e-3 delta=1e-6 split=1,20,0.9981,0.9925,5,1196,1194,207,213,252.8,208,2.6e-05,0.27,179.1,59.88,292.3,177.2,55.67,284.4
+safety_filter,dev,qpoases-3.2.2,qpoases options=mpc,20,1.0000,1.0000,0,1196,1195,199.3,199.3,281.9,337,2.9e-14,6.2e-11,167.6,7.571,3829,197.6,10.53,4002
+safety_filter,dev,qpoases-3.2.2-split,qpoases options=mpc split=1 stop=1,20,1.0000,1.0000,0,1196,1195,34.08,34.08,35.15,512,1.8e-14,6.2e-11,28.67,7.679,157.1,24.64,10.49,140.4
+safety_filter,dev,qpoases-3.2.2-split-all,qpoases options=mpc split=1,20,1.0000,1.0000,0,1196,1195,34.98,34.98,58.94,337,1.8e-14,6.2e-11,29.42,8.025,158.4,41.31,10.92,175.3
+safety_filter,dev,tinympc-fastest-build,,20,0.4508,0.1615,0,1196,1196,221.9,221.9,529.5,499,0.0066,0.0045,186.6,31.43,423.9,371.2,71.11,1026
+safety_filter,heldout,ampc,,20,0.9917,0.9851,22,1177,1177,1.211,1.211,1.447,27,0.004,0.14,1,1,1,1,1,1
+safety_filter,heldout,clarabel-0.11.1-pypi-wheel,clarabel gap_rel=1e-2 refine=0 equilibrate=1,20,1.0000,1.0000,0,1177,1176,318.5,350.7,431.1,11,0.00011,0.0045,289.6,113.2,481.5,297.9,106.9,468.5
+safety_filter,heldout,clarabel-0.11.1-pypi-wheel-split,clarabel gap_rel=1e-2 refine=0 equilibrate=1 split=1 stop=1,20,0.9989,0.9925,3,1177,1173,343.7,386.6,319.9,128,0.00014,0.31,319.1,114.1,556.6,221.1,107.6,348.3
+safety_filter,heldout,clarabel-0.11.1-pypi-wheel-split-all,clarabel gap_rel=1e-2 refine=0 equilibrate=1 split=1,20,0.9989,0.9925,3,1177,1173,343.2,386.4,468.5,128,0.00014,0.31,319,114.5,557.8,323.7,108.1,535
+safety_filter,heldout,daqp-0.12.1,daqp_single tol=1e-2,20,0.9981,0.9922,9,1177,1177,21.08,24.21,25.68,254,0.01,0.023,19.99,2.095,104.2,17.75,1.907,76.78
+safety_filter,heldout,daqp-0.12.1-split,daqp tol=1e-3 split=1 stop=1,20,0.9977,0.9925,6,1177,1176,9.273,9.273,7.478,295,0.001,0.035,7.655,2.26,16.36,5.167,1.876,10.02
+safety_filter,heldout,daqp-0.12.1-split-all,daqp tol=1e-2 split=1,20,0.9985,0.9922,4,1177,1177,6.489,8.385,8.548,258,0.01,0.015,6.922,2.183,12.66,5.907,1.839,8.953
+safety_filter,heldout,hpipm-0.1.4,hpipm target=HASWELL merge=2 mode=speed_abs warm=2 pred_corr=1 split_step=0 mu0=30,20,0.9996,0.9925,1,1177,1176,56.04,56.79,130.6,22,0.00089,0.035,46.88,18.25,125.4,90.26,34.09,262.2
+safety_filter,heldout,hpipm-0.1.4-split,hpipm target=HASWELL merge=0 mode=speed_abs warm=2 pred_corr=1 split_step=0 mu0=300 split=1 stop=1,20,0.9992,0.9925,2,1177,1175,48.05,48.05,49.14,125,0.0066,0.035,39.67,10.53,154.5,33.95,16.22,125
+safety_filter,heldout,hpipm-0.1.4-split-all,hpipm target=HASWELL merge=0 mode=speed_abs warm=2 pred_corr=1 split_step=0 mu0=300 split=1,20,0.9992,0.9925,2,1177,1175,46.09,47.84,88.72,102,0.0066,0.035,39.49,10.38,153.8,61.31,16.05,195.5
+safety_filter,heldout,osqp-1.0.0,osqp form=condensed check=10 gap=0 rho=0.01 infeasible=1e-3 max_iter=20000,20,0.9989,0.9767,3,1177,1176,249.9,251.2,317.5,6040,0.0098,0.038,207.4,39.6,3514,219.4,32.65,6143
+safety_filter,heldout,osqp-1.0.0-split,osqp form=condensed check=10 gap=0 rho=0.01 shift=1 alpha=1.8 infeasible=1e-2 max_iter=20000 split=1 stop=1,20,0.9985,0.9922,1,1177,1176,258.5,258.5,208.7,17750,0.009,0.046,213.4,38.61,1605,144.2,30.37,2091
+safety_filter,heldout,osqp-1.0.0-split-all,osqp form=condensed check=10 gap=0 rho=0.01 shift=1 alpha=1.8 infeasible=1e-2 max_iter=20000 split=1,20,0.9962,0.9767,3,1177,1176,259,262.4,259.5,17750,0.0095,0.061,216.6,38.08,1776,179.3,29.94,2262
+safety_filter,heldout,piqp-0.8.2,piqp target=HASWELL kkt=ldlt_cond gap_rel=1e-3 delta=1e-6,20,0.9996,0.9925,1,1177,1176,183.3,188.8,240.2,27,5.7e-06,0.37,155.9,60.49,232.5,166,57.65,247.2
+safety_filter,heldout,piqp-0.8.2-split,piqp target=HASWELL kkt=ldlt_eq gap_rel=1e-3 delta=1e-6 split=1 stop=1,20,0.9962,0.9925,10,1177,1174,215.5,215.5,178,208,1.2e-05,0.37,177.9,59.73,291.1,123,56.91,190.5
+safety_filter,heldout,piqp-0.8.2-split-all,piqp target=HASWELL kkt=ldlt_eq gap_rel=1e-3 delta=1e-6 split=1,20,0.9962,0.9925,10,1177,1174,207.1,213.1,252.8,208,1.2e-05,0.37,175.9,59.24,287,174.7,56.48,279.9
+safety_filter,heldout,qpoases-3.2.2,qpoases options=mpc,20,1.0000,1.0000,0,1177,1176,199.3,199.3,280.9,340,3.7e-14,6.2e-11,164.5,7.297,3768,194.1,10.42,3871
+safety_filter,heldout,qpoases-3.2.2-split,qpoases options=mpc split=1 stop=1,20,1.0000,1.0000,0,1177,1176,34.1,34.1,35.29,499,1.7e-14,6.2e-11,28.15,7.479,155.2,24.39,10.52,135.6
+safety_filter,heldout,qpoases-3.2.2-split-all,qpoases options=mpc split=1,20,1.0000,1.0000,0,1177,1176,35,35,59.04,340,1.6e-14,6.2e-11,28.9,7.79,156.2,40.8,10.9,170.1
+safety_filter,heldout,tinympc-fastest-build,,20,0.4434,0.1615,1,1177,1176,221.1,221.1,532.3,499,0.0065,0.021,182.5,28.15,438.5,367.8,71.18,1038

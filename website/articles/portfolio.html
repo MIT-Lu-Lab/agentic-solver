@@ -1,0 +1,118 @@
+<p class="first">Portfolio optimization helps investors decide what to hold and when to trade by weighing expected returns against risk and trading costs.</p>
+<p>We built a solver specifically for this problem. <strong>On average, it was {{multi.speedup}} faster than {{multi.rival}} for multi-period problems with ten periods and {{single.speedup}} faster for single-period problems.</strong> Every solution comes with a proof of how close it is to the optimum.</p>
+
+<section id="why">
+<h2>Why this matters</h2>
+<p>Imagine you’re a quantitative portfolio manager at a hedge fund. Your team has just updated its return forecasts for 4,000 stocks. How much of each should you hold? This is a <em>one-period portfolio optimization problem</em>.</p>
+<p>Once you’ve set those targets, you work with the trading desk to reach them by the closing bell. How should you split each order across ten trading intervals? This is a <em>multi-period portfolio optimization problem</em>.</p>
+<p>In both cases, you have to stay within the fund’s budget and risk limits. Trading costs matter, too. Selling a large block of shares at once can push the price down. That’s <em>market impact</em>. Selling gradually leaves you exposed to price swings for longer. Either way, you face the <em>bid–ask spread</em>, the gap between buying and selling prices.</p>
+<p>Portfolio managers and traders use mathematical optimization models to weigh these trade-offs. We built two models commonly used in finance, one for portfolio construction and one for trade execution. Both let you adjust the weights on risk, spread costs and market impact separately.</p>
+<p>We tested our solver on both models for each of {{multi.n}} dates from January 2022 through August 2023. The benchmark dataset comes from our <a href="https://arxiv.org/pdf/2604.22625">FlashFolio paper</a> (Jiang et al., 2026). We built it with a hedge fund researcher, combining real stock prices, bid–ask spreads and trading volumes with simulated return forecasts.</p>
+<p>For the {{multi.n}} ten-period plans combined, <strong>total solve time fell from minutes to milliseconds.</strong></p>
+<div class="numbers">
+<div><span class="big">{{multi.base_total}}</span><p>with {{multi.rival}}</p></div>
+<div><span class="big">{{multi.ours_total}}</span><p>with our solver</p></div>
+</div>
+<p>At {{multi.ours}} per plan, the trading desk can adjust orders as trading volume changes during the day. Want to see how your strategy would have performed if trading costs had doubled? Rerunning a 1,000-day backtest with one plan per day would take about {{multi.ours_1000}} of solver time, down from {{multi.base_1000}}.</p>
+</section>
+
+<section id="solver">
+<h2>What is the solver?</h2>
+<div class="slab"><p class="big">We used a frontier AI model to build CPU-based interior-point and Newton methods for portfolio optimization.</p>
+<p>For multi-period problems, our interior-point method processes thousands of stocks in parallel. On our benchmark, it plans ten periods of trades in <strong>{{multi.ours}}</strong>. For a single period, the solver applies Newton’s method to the dual problem and takes just <strong>{{single.ours}}</strong>.</p>
+<p>The solver is written in C++ and has no external dependencies.</p></div>
+</section>
+
+<section id="structure">
+<h2>Where does the speed come from?</h2>
+<p>Both models can be written as convex conic programs. Linear constraints handle spread costs and portfolio limits. Rotated second-order cones represent the quadratic risk penalty, and power cones capture market impact. Doubling an order doubles the spread cost but more than doubles the impact cost.</p>
+<p>The problem is much smaller than it looks. Stocks do not interact with each other directly. They meet only in 6 risk factors, the budget and the limit on total exposure. That makes 8 numbers per period, whether there are 100 stocks or 4,000.</p>
+<figure>
+<div class="shrink">
+<div><h3>What a general solver sees</h3><svg viewBox="0 0 270 270" role="img" aria-label="A large square matrix. Small gray blocks run down the diagonal, one per stock. A thin blue border on the right and at the bottom connects them.">
+<rect x="1" y="1" width="268" height="268" fill="none" stroke="var(--ink)" stroke-width="2"/><g fill="var(--was)"><rect x="4.0" y="4.0" width="12.5" height="12.5"/><rect x="18.5" y="18.5" width="12.5" height="12.5"/><rect x="33.0" y="33.0" width="12.5" height="12.5"/><rect x="47.5" y="47.5" width="12.5" height="12.5"/><rect x="62.0" y="62.0" width="12.5" height="12.5"/><rect x="76.5" y="76.5" width="12.5" height="12.5"/><rect x="91.0" y="91.0" width="12.5" height="12.5"/><rect x="105.5" y="105.5" width="12.5" height="12.5"/><rect x="120.0" y="120.0" width="12.5" height="12.5"/><rect x="134.5" y="134.5" width="12.5" height="12.5"/><rect x="149.0" y="149.0" width="12.5" height="12.5"/><rect x="163.5" y="163.5" width="12.5" height="12.5"/><rect x="178.0" y="178.0" width="12.5" height="12.5"/><rect x="192.5" y="192.5" width="12.5" height="12.5"/><rect x="207.0" y="207.0" width="12.5" height="12.5"/><rect x="221.5" y="221.5" width="12.5" height="12.5"/></g>
+<path fill="var(--now)" d="M238.0 4H266V266H4V238.0H238.0Z"/></svg><p>One big system for all stocks and periods. Each gray block is one stock, and the blue border is what connects them.</p></div>
+<div><h3>What is left to solve</h3><svg viewBox="0 0 270 270" role="img" aria-label="The same square, now empty except for one small blue block in the corner.">
+<rect x="1" y="1" width="268" height="268" fill="none" stroke="var(--was)" stroke-width="2" stroke-dasharray="5 5"/><rect x="238.0" y="238.0" width="28.0" height="28.0" fill="var(--now)"/></svg><p>One small dense system with 8 unknowns per period, at most 80 for ten periods.</p></div>
+</div>
+<figcaption>Figure 2. The linear system behind each step of the ten-period solver, before and after the stocks are eliminated. Not to scale: the real system has about 40,000 holdings.</figcaption>
+</figure>
+<ol class="steps">
+<li><strong>Take each stock on its own.</strong> Its periods form a chain, so eliminating it costs almost nothing, and thousands of stocks run in parallel.</li>
+<li><strong>Solve the small system</strong> for the 8 shared numbers per period.</li>
+<li><strong>Go back to the stocks</strong> and read off every trade.</li>
+</ol>
+<p>With a single period, the solver goes one step further. It searches over the 8 shared numbers directly. Once they are known, the best trade of each stock follows from a formula, and near the solution only about 15 of 4,000 stocks need it. All others stay put or are sold completely.</p>
+</section>
+
+<section id="speed">
+<h2>How much faster is it?</h2>
+<p>All solvers ran on the same CPU, an <strong>AMD EPYC 9474F</strong>: ours with 16 threads for ten periods and one thread for one period, the others with the <a href="#settings">number of threads that suits them best</a>.</p>
+<p>Our solver was faster than {{multi.rival}} on every instance. The smallest speedup was {{multi.min}} for ten periods and {{single.min}} for one.</p>
+<figure>
+{{spread}}
+<figcaption>Figure 3. Speedup over {{multi.rival}} on each of the {{multi.n}} instances, on a logarithmic scale. The diamond marks the geometric mean.</figcaption>
+</figure>
+<p>For ten periods, {{multi.rival}} and our solver both use interior-point methods. {{multi.rival}} works with the full system in Figure 2. Our solver processes stocks in parallel and solves a much smaller system at each step.</p>
+<p>{{multi.rival}} is one of four reference solvers that we tested.</p>
+<figure id="others">
+<h3>Multi-period</h3>
+{{multi.lineup}}
+<h3>Single period</h3>
+{{single.lineup}}
+<figcaption>Figure 4. Geometric mean of the times on the {{multi.n}} instances.</figcaption>
+</figure>
+<p>Even against the best of the four on each single instance, our solver is {{multi.best}} faster for ten periods and {{single.best}} faster for one.</p>
+</section>
+
+<section id="correct">
+<h2>Are the solutions correct?</h2>
+<h3 id="coverage">Did it solve every instance?</h3>
+<p>Yes. MOSEK also solved every problem after we rescaled the model. We used the rescaled model for all four comparison solvers.</p>
+<p>Before rescaling, MOSEK met the same target on {{multi.solved.mosek-11.2-original}} of {{multi.n}} ten-period problems and {{single.solved.mosek-11.2-original}} of {{single.n}} one-period problems.</p>
+<figure>
+{{coverage}}
+<figcaption>Figure 5. Each block is one instance. A filled block is solved: its objective is within 1e-6 of a proven bound, inside the time limit.</figcaption>
+</figure>
+<h3 id="accuracy">How accurate are the solutions?</h3>
+<p>With each solution the solver returns a bound that no portfolio can beat. The distance between the two is the largest possible error. We recomputed the cost and all constraints of every solution from the raw data, with a program that shares no code with any of the solvers.</p>
+<div class="numbers">
+<div><span class="big">{{multi.gap.aps-16t}}</span><p>largest gap to the proven bound with our solver, over all instances with ten periods</p></div>
+<div><span class="big">{{multi.gap.mosek-11.2-rescaled}}</span><p>largest gap of MOSEK to the same bound</p></div>
+<div><span class="big">{{single.primal_res.aps-1t}}</span><p>largest constraint violation with one period; with ten periods there is none</p></div>
+</div>
+</section>
+
+<section id="warm">
+<h2>What if the inputs change?</h2>
+<p>When forecasts or trading costs change slightly, the solver can start from the previous portfolio. We tested this on sequences of one-period problems. Reusing the last solution, called a warm start, was {{warm.min}} to {{warm.max}} faster than starting from scratch.</p>
+<figure>
+{{warm.pairs}}
+<figcaption>Figure 6. Mean time per solve within a sequence, on one thread and one date.</figcaption>
+</figure>
+</section>
+
+<section id="setup">
+<h2>How did we test it?</h2>
+<h3 id="benchmark">How representative is the benchmark?</h3>
+<p>We tested both models on the U.S. stock market, on {{multi.n}} dates: the first trading day of each month from January 2022 through August 2023, plus August 31, 2023. Each date is one instance and covers about 3,700 to 4,300 stocks. The stock prices, bid–ask spreads and trading volumes come from the Center for Research in Security Prices (CRSP) and the implied volatilities from OptionMetrics, both through Wharton Research Data Services (WRDS). The factor returns for the risk model come from the Fama–French dataset. CRSP and OptionMetrics require a subscription, so we cannot share their data. Readers with a subscription can get them from WRDS. We also used these dates during development. In the ten-period tests, the fund started with equal amounts in each stock and had to sell all its holdings by the close.</p>
+<h3 id="hardware">What hardware does it need?</h3>
+<p>All runs used one AMD EPYC 9474F processor. Our solver ran on 16 threads for ten periods and on one thread for one period. Its times include all setup and are medians of 5 runs.</p>
+<h3 id="settings">How did we run the other solvers?</h3>
+<p>With the settings that suit them best. All of them got the rescaled model, with the trading cost written as the kind of cone that they handle well. On two of the dates we tried up to 24 combinations of scaling, tolerance and number of threads per solver. We then ran the best ones on all {{multi.n}} instances. For SCS we added stricter tolerances, because its solutions broke some constraints on other dates. With the strictest one it solves every instance with ten periods, too, but its average time is longer than in Figure 4, where an unsolved instance counts with the time limit.</p>
+<p>For each reference solver, we use the time it reports for one run per instance, excluding the time to build the model. We check solution accuracy independently. For example, MOSEK sometimes reported slow progress even when its solution met our tolerance.</p>
+</section>
+
+<section id="limits">
+<h2>What can we expect in practice?</h2>
+<p>Suppose trading volume drops halfway through the day. At {{multi.ours}} per ten-period plan, the trading desk could compare several ways to split the remaining orders <strong>before placing the next trade.</strong></p>
+<p>For a 1,000-day backtest, we estimate about {{multi.ours_1000}} of solver time per strategy. A portfolio manager could try several risk targets in one sitting and compare how each would have affected returns and trading costs.</p>
+</section>
+
+<section id="times">
+<h2>All solve times</h2>
+{{times_multi}}
+<p class="cap">Table 1. Solve times for multi-period problems, with ten periods. An asterisk marks solutions that are not accurate enough.</p>
+{{times_single}}
+<p class="cap">Table 2. Solve times for single-period problems.</p>
+</section>

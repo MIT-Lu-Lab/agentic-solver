@@ -1,0 +1,141 @@
+<p class="first">Model predictive control (MPC) helps a machine decide what to do next. It plans several moves ahead, makes the first move and updates the plan as new measurements come in.</p>
+<p>We built a specialized solver for MPC. <strong>It was {{rocket.speedup}} faster than the best of five alternatives on average across {{rocket.n}} simulated rocket landings</strong> on the same CPU core, with the same accuracy target. Across all {{all.n}} instances, including random tracking and safety filters, it was {{all.speedup}} faster.</p>
+
+<section id="why">
+<h2>Why this matters</h2>
+<p>Imagine you’re a control engineer testing a rocket landing in simulation. The rocket needs to steer toward the pad and slow down at the same time. How much thrust can you direct sideways and still have enough left to brake?</p>
+<p>Every 50 milliseconds, the controller checks the rocket’s position and velocity. It then calculates a sequence of thrust commands that brings the rocket toward the pad while keeping the thrust within its limits.</p>
+<p>This academic benchmark keeps the physics simple. As in the <a href="https://doi.org/10.1109/ICRA48506.2021.9561438">ALTRO-C paper</a>, we model the rocket as a point moving under gravity and thrust. We track its position and velocity in three dimensions and leave rotation out of the model.</p>
+<p>The <a href="https://arxiv.org/abs/2403.18149">Conic-TinyMPC paper</a> uses a similar example to test solvers on microcontrollers. We adapted the TinyMPC project’s benchmark and varied how far ahead the controller plans, from 0.1 to 12.8 seconds.</p>
+<p>We timed every update with our solver and five alternatives. Here’s the average time per update across the {{rocket.n}} settings.</p>
+<div class="numbers">
+<div><span class="big">{{rocket.base}}</span><p>per update with the best alternative for each setting</p></div>
+<div><span class="big">{{rocket.ours}}</span><p>per update with our solver</p></div>
+</div>
+<p>Faster updates leave room to plan further ahead within the same 50 milliseconds. Try switching from 0.8 to 12.8 seconds above and watch how the dotted path changes.</p>
+</section>
+
+<section id="solver">
+<h2>What is the solver?</h2>
+<div class="slab"><p class="big">We used a frontier AI model to build CPU-based active-set methods for model predictive control.</p>
+<p>The solver examines the model once and selects one of three methods. For rocket landing, it handles motion along each axis separately and combines the calculations wherever the thrust angle reaches its limit.</p>
+<p>The solver is a C++17 library with no external dependencies.</p></div>
+</section>
+
+<section id="speed">
+<h2>Where does the speed come from?</h2>
+<p>Most of the previous plan is still useful 50 milliseconds later. For example, if the best plan called for the maximum thrust angle a moment ago, the next plan may hit that same limit.</p>
+<p>Our solver uses that information to reduce the work at each update. Across all {{all.n}} control instances, it needed {{fewer}} fewer iterations than TinyMPC on average, and each iteration was {{cheaper}} faster.</p>
+<figure>
+{{iterations}}
+<figcaption>Figure 2. Iterations at each of the 301 steps of a landing, looking 3.2 s ahead, on a logarithmic scale. Both solvers get the same steps. On {{failed}} of them TinyMPC reaches its limit of 500 without a solution.</figcaption>
+</figure>
+<p>TinyMPC improves a plan through a series of small corrections. Our solver uses an <em>active-set method</em>. It predicts which limits the best plan will reach and uses that prediction to calculate the plan.</p>
+<ol class="steps">
+<li><strong>Predict which limits matter.</strong> Start with the limits reached in the previous plan.</li>
+<li><strong>Compute a new plan.</strong> Work backward from the end of the plan, then forward from the current position.</li>
+<li><strong>Check the prediction.</strong> Adjust the set of limits if needed and solve again. The solver takes {{rounds}} rounds on average.</li>
+</ol>
+<p>Each round is also faster because the solver can take advantage of the way decisions are connected in each of the three problem families.</p>
+<figure>
+<div class="shrink three">
+<div><h3>Random tracking</h3><svg viewBox="0 0 148 172" aria-hidden="true"><path fill="var(--was)" d="M4 4h20v20h-20zM28 4h20v20h-20zM52 4h20v20h-20zM76 4h20v20h-20zM100 4h20v20h-20zM124 4h20v20h-20zM4 28h20v20h-20zM28 28h20v20h-20zM52 28h20v20h-20zM76 28h20v20h-20zM100 28h20v20h-20zM124 28h20v20h-20zM4 52h20v20h-20zM28 52h20v20h-20zM52 52h20v20h-20zM76 52h20v20h-20zM100 52h20v20h-20zM124 52h20v20h-20zM4 76h20v20h-20zM28 76h20v20h-20zM52 76h20v20h-20zM76 76h20v20h-20zM100 76h20v20h-20zM124 76h20v20h-20zM4 100h20v20h-20zM28 100h20v20h-20zM52 100h20v20h-20zM76 100h20v20h-20zM100 100h20v20h-20zM124 100h20v20h-20zM4 124h20v20h-20zM28 124h20v20h-20zM52 124h20v20h-20zM76 124h20v20h-20zM100 124h20v20h-20zM124 124h20v20h-20z"/></svg><p>A random system follows a given path, with limits on its inputs. Everything is connected. The solver prepares the two passes in advance, then solves only for the limits that are active.</p></div>
+<div><h3>Safety filter</h3><svg viewBox="0 0 148 172" aria-hidden="true"><path fill="var(--was)" d="M4 4h20v20h-20zM28 4h20v20h-20zM4 28h20v20h-20zM28 28h20v20h-20zM52 52h20v20h-20zM76 52h20v20h-20zM52 76h20v20h-20zM76 76h20v20h-20zM100 100h20v20h-20zM124 100h20v20h-20zM100 124h20v20h-20zM124 124h20v20h-20z"/></svg><p>A machine gets the command closest to the wished one that keeps position and speed within limits. The axes are independent, so the solver handles several at once.</p></div>
+<div><h3>Rocket landing</h3><svg viewBox="0 0 148 172" aria-hidden="true"><path fill="var(--was)" d="M4 4h20v20h-20zM28 4h20v20h-20zM4 28h20v20h-20zM28 28h20v20h-20zM52 52h20v20h-20zM76 52h20v20h-20zM52 76h20v20h-20zM76 76h20v20h-20zM100 100h20v20h-20zM124 100h20v20h-20zM100 124h20v20h-20zM124 124h20v20h-20z"/><path fill="var(--now)" d="M4 148h140v20H4z"/></svg><p>Three axes meet only in the thrust, which may tilt by a limited angle. The solver connects them only at steps where that limit is active.</p></div>
+</div>
+<figcaption>Figure 3. Gray squares mark states that affect each other. The blue bar is the thrust limit.</figcaption>
+</figure>
+</section>
+
+<section id="speedup">
+<h2>How much faster is it?</h2>
+<p>We compared our solver with ten alternatives on rocket landing, random tracking and safety filtering. All of them ran on one core of the same processor, an <strong>AMD EPYC 9474F</strong>. Across all {{all.n}} instances, it was <strong>{{all.speedup}} faster on average than the fastest alternative for each instance</strong>. The smallest speedup was {{all.min}}, on a safety filter with only one axis. With more axes, our solver works on several at once.</p>
+<figure>
+{{spread}}
+<figcaption>Figure 4. Speedup over the best alternative on each of the {{all.n}} instances, on a logarithmic scale. The diamond marks the geometric mean.</figcaption>
+</figure>
+<p>In the landing simulation, the largest speedup was {{rocket.max}} when the controller planned 12.8 seconds ahead. Over all 301 updates of that descent, {{landing_rival}} used {{landing_base}} of computing time and our solver used {{landing_ours}}.</p>
+<figure>
+{{ahead}}
+<figcaption>Figure 5. Rocket landing: average time for one plan, by how far the controller looks ahead. The best alternative is TinyMPC for the shortest look-aheads and {{landing_rival}} from {{turn}} s on. Both axes are logarithmic. The numbers between the lines are speedups.</figcaption>
+</figure>
+<h3 id="slowest">What about the slowest step?</h3>
+<p>In the rocket simulation, the controller has 50 milliseconds for each update. To see how each solver performed on its most time-consuming updates, we compared the slowest steps in each of the {{all.n}} instances.</p>
+<div class="numbers">
+<div><span class="big">{{slowest}} of {{all.n}}</span><p>instances where our slowest step was faster than the slowest step of every alternative</p></div>
+<div><span class="big">{{later}}</span><p>smallest speedup in the same comparison after excluding the first step</p></div>
+<div><span class="big">{{slowest_ours}}</span><p>our longest solve time, at the start of a simulated landing</p></div>
+</div>
+<p>The solver can also prepare the first plan before the controller starts. We report median times from repeated runs, so these figures may miss rare delays caused by the operating system.</p>
+<h3 id="others">How does it compare with other solvers?</h3>
+<p>TinyMPC, OSQP and SCS improve a plan through a series of small corrections. HPIPM, PIQP, Clarabel, ECOS and QOCO use interior-point methods, which take fewer, more expensive steps and gain little from the previous plan. DAQP and qpOASES are active-set methods, like ours.</p>
+<figure>
+<h3>Random tracking</h3>
+{{random.lineup}}
+<h3>Safety filter</h3>
+{{safety.lineup}}
+<h3>Rocket landing</h3>
+{{rocket.lineup}}
+<figcaption>Figure 6. Geometric mean of the average times for one plan, over the {{random.n}}, {{safety.n}} and {{rocket.n}} instances of each family. The last column is the share of the solvable steps that each solver solved to the tolerance. For the safety filter, every solver except TinyMPC gets one axis at a time.</figcaption>
+</figure>
+<p>DAQP came closest on random tracking and safety filtering. On random tracking, it needed about as many rounds as our solver, {{random.rounds.daqp-0.12.1}} compared with {{random.rounds}} on average. Our rounds were faster because the solver combines its matrices in advance and works in single precision.</p>
+<p>On safety filtering with all axes in one problem, DAQP needed {{rounds_together}} rounds because it corrects one limit at a time. Our solver corrects many at once and needed {{safety.rounds}}. It also detects that the axes are independent. We did this by hand for every solver except TinyMPC and gave them one axis at a time, which made DAQP {{by_axis}} faster.</p>
+<p>On the steps that TinyMPC solved, our solver was {{tiny}} faster than TinyMPC on average.</p>
+<p>The limit on the thrust angle is a cone, which DAQP, HPIPM, OSQP, PIQP and qpOASES can’t handle. We ran ECOS, QOCO and SCS only for rocket landing.</p>
+</section>
+
+<section id="correct">
+<h2>Are the plans correct?</h2>
+<h3 id="coverage">Did it solve every instance?</h3>
+<p>Our solver found a plan at all {{rocket_steps}} steps of the {{rocket.n}} rocket landings and at every step of random tracking. It also solved all but {{unsolved}} of the {{solvable}} safety filter steps that have a feasible solution.</p>
+<p>On those {{unsolved}} steps, our plan slightly exceeded a limit within the allowed tolerance. This put its cost up to 14% below the best cost achievable with strict limits. We count a plan as a failure if its cost differs from the best one by more than 1%, for every solver.</p>
+<p>TinyMPC stops after 500 iterations, or 4,000 for random tracking, as in the original benchmark. This limit is why it solved only part of the safety filter and landing steps.</p>
+<p>On {{impossible}} of the {{safety_steps}} safety filter steps, no plan could satisfy every limit. Our solver detected this in a few iterations in all but {{accepted}} cases, where the violation fell within the allowed tolerance. TinyMPC reached its iteration limit on all but one of the {{impossible}} steps.</p>
+<h3 id="accuracy">How accurate are the solutions?</h3>
+<p>The controller carries out only the first move in each plan. To check that move, we compared our solver and TinyMPC with a high-accuracy solution from Clarabel.</p>
+<div class="numbers">
+<div><span class="big">{{closer}} of {{all.n}}</span><p>instances where our first move had both a smaller average error and a smaller maximum error than TinyMPC’s</p></div>
+<div><span class="big">{{errors}}</span><p>smaller average error in the first move, measured by the geometric mean across instances</p></div>
+</div>
+</section>
+
+<section id="warm">
+<h2>What if the inputs change?</h2>
+<p>Suppose the rocket is a little farther from the pad than the controller predicted. The solver uses the new position and velocity to revise the plan. It can often reuse the previous prediction of which limits matter. This is called a <em>warm start</em>.</p>
+<p>Our longest calculation came at the start of a landing, when there was no previous plan to reuse. Across the {{rocket.n}} landings, the slowest update after the first took {{rocket_later}}.</p>
+</section>
+
+<section id="setup">
+<h2>How did we test it?</h2>
+<h3 id="benchmark">How representative is the benchmark?</h3>
+<p>We developed our solver using the original simulations from the TinyMPC project’s <a href="https://github.com/RoboticExplorationLab/mcu-solver-benchmarks">benchmark suite</a>. We then tested it on {{all.n}} new simulations, one for each problem size, with different starting points or randomly generated systems. Each runs for 150 to 301 steps.</p>
+<p>The results above cover {{steps}} steps in these new simulations. On the original simulations, the average speedup was {{dev}}.</p>
+<p>The instances use linear models whose equations stay the same at every step. The model size is fixed when we compile the solver. The method for limiting the thrust angle assumes three independent axes. For fully connected models, the solver can have trouble finding a plan when the constraints are barely feasible.</p>
+<h3 id="hardware">What hardware does it need?</h3>
+<p>We ran every solver on one core of an AMD EPYC 9474F processor. Our code uses vector instructions and, for some instances, double precision. The speedups apply to this CPU. TinyMPC was designed for microcontrollers, where performance can differ.</p>
+<h3 id="settings">How did we run the other solvers?</h3>
+<p>With the settings that suit them best. On the original simulations, we tried more than 500 combinations of problem form, tolerance and compiler options in total. We then ran the best ones on the new simulations. We compiled TinyMPC three ways and used the fastest version for each instance. Every solver got the same recorded steps and could reuse its previous plan.</p>
+<p>On safety filtering, we gave every solver except TinyMPC the problem both ways, with all axes together and one axis at a time. One axis at a time was faster for all of them, also because a solver can stop at the first axis that has no solution. Our solver always plans every axis, so DAQP was {{early}} faster on the steps without a solution.</p>
+<p>A separate program checked every plan. A step counts as solved if the plan keeps all limits within the tolerance and its cost is within 1% of the best one.</p>
+<p>For every solver except TinyMPC, we chose the fastest settings that solved at least 99.5% of the solvable steps. On safety filtering, our own solver falls just short of that mark, at {{safety.solved}}. Holding DAQP to {{safety.solved}} as well would allow slightly faster settings, but our average speedup across all {{all.n}} instances would still be {{all.speedup}}.</p>
+<h3 id="runs">How did we measure solve time?</h3>
+<p>We timed each update from the new measurement to the new plan. For TinyMPC, the time covers only the solve. We averaged the times over all steps of an instance, including those that ended without a solution, then took the geometric mean across instances.</p>
+<p>Our solver and most of the others prepare matrices in advance. Our setup took {{setup_min}} to {{setup_max}} per model. We timed the updates separately.</p>
+</section>
+
+<section id="limits">
+<h2>What can we expect in practice?</h2>
+<p>Would the rocket touch down more gently if the controller planned 12.8 seconds ahead instead of 3.2? Even with the longer look-ahead, all 301 updates for one simulated landing took just <strong>{{landing_ours}} of solver time.</strong></p>
+<p>That makes it practical to try both settings across many starting positions and descent speeds. An engineer could compare touchdown speeds and distances from the center of the pad while tuning the controller.</p>
+</section>
+
+<section id="times">
+<h2>All solve times</h2>
+<h3>Random tracking</h3>
+{{times_random}}
+<h3>Safety filter</h3>
+{{times_safety}}
+<h3>Rocket landing</h3>
+{{times_rocket}}
+<p class="cap">Table 1. Average time for one plan in microseconds, over all steps.</p>
+</section>
