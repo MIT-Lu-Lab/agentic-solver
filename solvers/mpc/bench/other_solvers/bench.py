@@ -5,7 +5,7 @@ usage: bench.py reference WORK                          optimum of every step, o
        bench.py run WORK NAME SETTINGS                  times and solutions into WORK/NAME
        bench.py table WORK NAME RESULTS SUMMARY         check them, statistics
 options:
-  --ampc REPO      folder solvers/mpc; REPO/build_zen4 holds the recorded steps (dump/) and the
+  --ampc REPO      folder solvers/mpc; REPO/build holds the recorded steps (dump/) and the
                    executables of ampc and TinyMPC (bin/), REPO/bench/verify.py the checks
   --fetched DIR, --build BUILD      directories of build.sh
   --filter REGEX   configurations (all)
@@ -149,7 +149,7 @@ def original(args, config, cpu, tmp):
     found = {}
     for suffix in "", "_o3":
         name = config if config.startswith("icra") else config.removesuffix("-new")
-        exe = os.path.join(args.ampc, "build_zen4", "bin", f"bench_{name}{suffix}")
+        exe = os.path.join(args.ampc, "build", "bin", f"bench_{name}{suffix}")
         dump, out = os.path.join(tmp, "dump" + suffix), os.path.join(tmp, "out")
         trace = ["--trace", os.path.join(tmp, "dump")] if suffix else []
         call(cpu, exe, *options, *trace, "--reps", "0", "--dump", dump)
@@ -334,7 +334,7 @@ def main():
     ap.add_argument("--only")
     ap.add_argument("--steps")
     args = ap.parse_args()
-    args.dumps = os.path.join(args.ampc, "build_zen4", "dump")
+    args.dumps = os.path.join(args.ampc, "build", "dump")
     configs = sorted((f for f in os.listdir(args.dumps)
                       if not re.search("_(o3|euclid)$", f) and re.search(args.filter, f)), key=natural)
     if args.command == "reference":
