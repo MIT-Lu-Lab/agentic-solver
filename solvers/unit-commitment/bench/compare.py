@@ -26,6 +26,7 @@ def read(path):
     for line in open(path):
         m = re.search(r"data/(\S+)\.json\.gz read \S+ solve (\S+) root \S+ obj (\S+) bound (\S+) gap (\S+) nodes (\S+) violation (\S+)", line)
         if m: r[m[1]] = dict(t=float(m[2]), obj=float(m[3]), bound=float(m[4]), gap=float(m[5]), viol=float(m[7]))
+        elif m := re.match(r"FAIL data/(\S+)\.json\.gz", line): r[m[1]] = dict(t=math.inf, obj=math.inf, bound=-math.inf, gap=math.inf, viol=0.0)
         else: print("no result:", line.strip())
     return r
 
