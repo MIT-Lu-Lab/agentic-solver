@@ -13,7 +13,7 @@ for list in "$@"; do
   while read -r name; do
     save=()
     [[ -z ${SOLUTIONS:-} ]] || save=(-o "$SOLUTIONS/${name//\//_}.json")
-    line=$("$prog" -t 8 -l "$limit" -q "${save[@]}" "data/$name.json.gz" | grep '^RESULT') || line="FAIL data/$name.json.gz status $?"
-    echo "$line" >> "$out"
+    line=$("$prog" -t 8 -l "$limit" -q "${save[@]}" "data/$name.json.gz" | grep '^RESULT') || true  # a run without a plan ends with an error, too
+    echo "${line:-FAIL data/$name.json.gz}" >> "$out"
   done < "bench/lists/$list.txt"
 done
