@@ -58,7 +58,8 @@ The objective should be 9.7214e+04.
 build/acopf [options] case.m [case2.m ...]
 ```
 
-The input is one or more MATPOWER case files. The solver prints one line per case, with status 0 if the case was solved.
+The input is one or more MATPOWER case files with quadratic generation costs. The solver prints one line per case, with
+status 0 if the case was solved.
 
 | Option | Description | Default |
 |:---|:---|:---|
