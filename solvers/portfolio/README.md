@@ -125,7 +125,13 @@ multi-period model, and by at most 1.8e-9 for the single-period model.
 | Forecasts, 21 steps | 449 µs | 209 µs | 2.1× |
 | Forecasts and current holdings, 21 steps | 803 µs | 433 µs | 1.9× |
 
-The runs of our solver and of MOSEK are in [results](results). With the data and a MOSEK license, `bench/run.sh` repeats them.
+The runs of our solver and of MOSEK are in [results](results). With the data and a MOSEK license, `bench/run.sh` repeats them,
+after adding these packages:
+
+```bash
+julia --project=@portfolio -e 'using Pkg; Pkg.add(["Clarabel", "Ipopt", "JuMP", "Mosek", "MosekTools", "NamedArrays", "SCS"])'
+```
+
 The comparison with the other solvers is in [bench/other_solvers](bench/other_solvers).
 
 `bench/compare.jl` recomputes the objective and the constraint violation of both solutions from the data. Here for the made-up instance, with four
