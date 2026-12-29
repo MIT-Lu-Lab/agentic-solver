@@ -2,10 +2,34 @@
 // of threads in use changes from one session to the next and threads are descheduled at random.
 #include "pool.h"
 
+#include <sys/wait.h>
+
 #include <cstdio>
 #include <vector>
 
+// A forked child can use a pool of its own, or just end.
+static bool fork_works(bool use) {
+    auto run = [] {
+        Pool::Session session(Pool::get(4));
+        session.p.run(64, [](int) {});
+    };
+    run();
+    const pid_t child = fork();
+    if (child == 0) {
+        alarm(10);  // ends a child that hangs
+        if (use) run();
+        exit(0);
+    }
+    int status;
+    waitpid(child, &status, 0);
+    return status == 0;
+}
+
 int main() {
+    if (!fork_works(false) || !fork_works(true)) {
+        std::printf("FAILED: a forked child does not finish\n");
+        return 1;
+    }
     std::atomic<int> bad{0};
     auto caller = [&](unsigned seed) {
         std::vector<int> hits(Pool::MAX_JOBS);
