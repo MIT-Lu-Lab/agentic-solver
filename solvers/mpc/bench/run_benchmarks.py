@@ -73,7 +73,7 @@ def physical_cores(count):
 
 def commit(directory, *path):
     return subprocess.run(["git", "-C", directory, "log", "-1", "--format=%h", "--abbrev=7", "--",
-                           *path], check=True, capture_output=True, text=True).stdout.strip()
+                           *path], capture_output=True, text=True).stdout.strip() or "unknown"
 
 
 def short(value, digits):

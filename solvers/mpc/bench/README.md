@@ -14,8 +14,8 @@ with our solver (`ampc`) and with the unchanged sources of TinyMPC:
 ```bash
 bench/fetch_benchmarks.sh                        # TinyMPC and its benchmark, at a fixed commit
 cmake -S . -B build -DAMPC_BUILD_BENCH=ON -DAMPC_HELDOUT_SEED=20261224 && cmake --build build -j
-python3 bench/run_benchmarks.py --jobs 4         # writes results/
-python3 bench/run_benchmarks.py --summarize      # prints the speedups
+python3 bench/run_benchmarks.py --jobs 4 --out build         # writes build/results/
+python3 bench/run_benchmarks.py --summarize --out build      # prints the speedups
 
 build/bin/bench_rocket_Nh_16 --reps 11           # one simulation
 build/bin/bench_rocket_Nh_16 --reps 0 --dump r16 # its solutions

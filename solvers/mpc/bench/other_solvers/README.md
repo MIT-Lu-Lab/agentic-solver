@@ -142,8 +142,9 @@ python3 bench.py table WORK final candidates.csv candidates_summary.csv --ampc A
 python3 bench.py table WORK final results.csv summary.csv --ampc AMPC --only settings.txt
 ```
 
-`AMPC` is the folder of our solver, `solvers/mpc`, with its `build_zen4` (recorded steps, ampc and TinyMPC). The sweep is the same with
-`sweep.txt` and `--reps 1 --jobs 8 --filter '^[^-]*$'`. Finished runs are not repeated, so a job can be continued.
+`AMPC` is the folder of our solver, `solvers/mpc`, with its `build` from [the benchmark](../README.md#run-it) (recorded
+steps, ampc and TinyMPC). The sweep is the same with `sweep.txt` and `--reps 1 --jobs 8 --filter '^[^-]*$'`. Finished
+runs are not repeated, so a job can be continued.
 
 | File | Content |
 |---|---|

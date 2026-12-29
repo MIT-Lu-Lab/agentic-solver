@@ -140,10 +140,12 @@ measured. To repeat them:
 
 ```bash
 bench/fetch_benchmarks.sh                      # TinyMPC and its benchmark
-cmake -S . -B build -DAMPC_BUILD_BENCH=ON && cmake --build build -j
+cmake -S . -B build -DAMPC_BUILD_BENCH=ON -DAMPC_HELDOUT_SEED=20261224 && cmake --build build -j
 ctest --test-dir build
-python3 bench/run_benchmarks.py --jobs 4       # a few minutes
+python3 bench/run_benchmarks.py --jobs 4 --out build     # a few minutes, writes build/results/
 ```
+
+This needs Python 3 with NumPy, SciPy and Clarabel.
 
 The code, settings and results of the comparison with the other solvers are in [bench/other_solvers](bench/other_solvers).
 
