@@ -6,8 +6,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <random>
+#include <utility>
 #include <vector>
 
 #include "ampc/solver.hpp"
@@ -489,6 +491,16 @@ void front_end(unsigned seed) {
   solver.reset();
   solver.solve(in.x0, in.xref, nullptr, b.x, b.u);
   CHECK(!std::memcmp(a.u, b.u, sizeof a.u), "null uref or reset changes the result");
+  // A NaN or an infinite value in the data is no solution and does not disturb the next solve.
+  for (const float bad : {std::nanf(""), std::numeric_limits<float>::infinity()})
+    for (float* v : {in.x0, in.xref, in.uref}) {
+      const float good = std::exchange(v[1], bad);
+      const auto info = solver.solve(in.x0, in.xref, in.uref, b.x, b.u);
+      CHECK(info.status == Status::kMaxIter, "status %d with bad data", int(info.status));
+      v[1] = good;
+      const auto next = solver.solve(in.x0, in.xref, in.uref, b.x, b.u);
+      CHECK(next.status == Status::kSolved, "status %d after bad data", int(next.status));
+    }
 }
 
 int main(int argc, char** argv) {

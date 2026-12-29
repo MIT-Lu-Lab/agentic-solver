@@ -16,6 +16,7 @@ limitations under the License.
 
 // Front end: analyses the problem structure once and dispatches to the matching algorithm.
 #pragma once
+#include <cmath>
 #include <memory>
 #include <stdexcept>
 #include <type_traits>
@@ -65,6 +66,11 @@ class Solver {
   // x and u receive the optimal trajectory in the same layout.
   Info solve(const float* x0, const float* xref, const float* uref, float* x, float* u) {
     Info info;
+    // With a NaN or infinite value in the input, for example from a sensor, x and u stay as they are.
+    if (!finite<NX>(x0) || !finite<N * NX>(xref) || (uref && !finite<(N - 1) * NU>(uref))) {
+      info.status = Status::kMaxIter;
+      return info;
+    }
     visit([&](auto& s) { info = s.solve(x0, xref, uref, x, u); });
     return info;
   }
@@ -91,6 +97,13 @@ class Solver {
   }
 
  private:
+  template <int K>
+  static bool finite(const float* v) {
+    int count = 0;  // the compiler vectorizes this, unlike an early exit
+    for (int i = 0; i < K; i++) count += std::isfinite(v[i]);
+    return count == K;
+  }
+
   template <class Fn>
   AMPC_INLINE void visit(Fn&& fn) {
     if constexpr (!std::is_same_v<Cone, None>)
