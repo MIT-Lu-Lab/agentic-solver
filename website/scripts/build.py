@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
+URL = "https://mit-lu-lab.github.io/agentic-solver/"  # the address of the public site, also in the citation on the homepage
 SPLIT = dict(heldout="new instances that were not used during development", dev="instances that were also used during development")
 
 
@@ -1167,9 +1168,18 @@ def band(p, comps, split, values):
                 f'<div>{number}</div><div>{third}</div>{more}</div></section>\n', values, p["id"])
 
 
-def write(name, title, description, content):
+def write(name, title, description, content, more=""):
     content = content.replace("ARPA-E", "ARPA-\u2060E")  # no line break after the hyphen
-    (SITE / name).write_text(template("base.html", title=escape(title), description=escape(description), content=content))
+    page = name.removesuffix(".html")
+    if not (SITE / "cards" / f"{page}.png").exists():
+        raise SystemExit(f"{name}: static/cards/{page}.png is missing, run scripts/cards.py")
+    (SITE / name).write_text(template("base.html", title=escape(title), description=escape(description), url=URL + name.replace("index.html", ""), card=f"{URL}cards/{page}.png", more=more, content=content))
+
+
+def citation(title, authors, date):
+    """What citation managers read; the same as the BibTeX entry on the homepage."""
+    tags = [("title", title), *(("author", a) for a in authors), ("publication_date", date)]
+    return "".join(f'<meta name="citation_{k}" content="{escape(v)}">\n' for k, v in tags)
 
 
 def main():
@@ -1194,7 +1204,8 @@ def main():
     about = "Agentic Solver", "MIT Lu Lab explores how AI agents can help researchers use the structure of optimization problems to build faster solvers."
     metrics = {f"{p['id']}.{key}": value for p in pages for key, value in p["all"][2].items()}
     write("index.html", *about, template("index.html", nav=home_nav(), bands=bands, tiles="".join(tiles[p["id"]] for p in problems if "label" not in p),
-                                          competition="".join(tiles[p["id"]] for p in problems if "label" in p).replace("<small>GO ", "<small>"), **metrics))
+                                          competition="".join(tiles[p["id"]] for p in problems if "label" in p).replace("<small>GO ", "<small>"), **metrics),
+          citation("Agentic Solver: What If Every Problem Had Its Own Solver?", ["Lu, Haihao", "Peng, Zedong", "Yang, Jinwen"], "2026/12/28"))
     print("wrote", ", ".join(sorted(f.name for f in SITE.iterdir())))
 
 

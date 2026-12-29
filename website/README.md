@@ -10,11 +10,12 @@ It needs Python 3.10 or newer and nothing else.
 ```bash
 python3 scripts/build.py        # writes site/, then open site/index.html
 python3 scripts/serve.py        # http://localhost:8000/, rebuilds and reloads when a file changes
+python3 scripts/cards.py        # draws static/cards/ again after a change of a headline, a color or a drawing
 ```
 
 | Path | Content |
 |---|---|
-| `scripts/` | `build.py` computes the speedups, tables and charts and writes the pages, `serve.py` is the local preview |
+| `scripts/` | `build.py` computes the speedups, tables and charts and writes the pages, `serve.py` is the local preview, `cards.py` draws the pictures for link previews (needs Firefox) |
 | `articles/` | Text of every problem page. `{{...}}` is filled in from the data, and an unknown name stops the build |
 | `templates/`, `static/` | Page frames, style sheet and scripts |
 | `problems.json` | Title, color, comparisons and references of every problem |
