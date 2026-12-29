@@ -1,14 +1,6 @@
-using JuMP, LinearAlgebra, Statistics
-using DataFrames, Parquet
-using MathOptInterface
-using NamedArrays
+using ArgParse, CSV, DataFrames, JuMP, LinearAlgebra, NamedArrays, Parquet
 get!(ENV, "MOSEKLM_LICENSE_FILE", joinpath(homedir(), "mosek.lic"))  # must precede loading Mosek
-using MosekTools, Mosek
-using Ipopt, Clarabel, SCS
-const MOI = MathOptInterface
-using ArgParse, CSV
-using LinearAlgebra, SparseArrays, Random, JuMP
-using Printf
+using Clarabel, Ipopt, Mosek, MosekTools, SCS
 
 const DATES = ["20220103", "20220201", "20220301", "20220401", "20220502", "20220601", "20220701", "20220801",
     "20220901", "20221003", "20221101", "20221201", "20230103", "20230201", "20230301", "20230403",
