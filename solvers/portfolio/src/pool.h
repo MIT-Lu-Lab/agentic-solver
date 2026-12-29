@@ -58,19 +58,21 @@ public:
         }
     }
     ~Pool() {
-        if (getpid() != pid) {  // forked child: the workers exist only in the parent
-            for (auto &w : workers) w.detach();
-            return;
-        }
         { std::lock_guard<std::mutex> g(m); stop = true; }
         cv.notify_all();
         for (auto &w : workers) w.join();
     }
     Pool(const Pool &) = delete;
 
+    // The workers do not exist in a forked child, and destroying what they wait on would wait for them forever.
+    // So a child leaves the pool of its parent alone.
+    struct Delete {
+        void operator()(Pool *p) const { if (p->pid == getpid()) delete p; }
+    };
+
     // The calling thread's pool, with at least `threads` threads of which run() uses `threads`.
     static Pool &get(int threads) {
-        static thread_local std::unique_ptr<Pool> pool;
+        static thread_local std::unique_ptr<Pool, Delete> pool;
         if (!pool || pool->size < threads || pool->pid != getpid()) { pool.reset(); pool.reset(new Pool(threads)); }
         pool->nt = threads;
         return *pool;
