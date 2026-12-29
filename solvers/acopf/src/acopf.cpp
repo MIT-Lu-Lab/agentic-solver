@@ -243,6 +243,13 @@ static bool read_case(const char* fn, Case& c) {
   return !c.bus.empty();
 }
 
+// One row per generator: a case with costs of reactive power has more.
+static bool quadratic_costs(const Case& c) {
+  for (const auto& q : c.cost)
+    if (q[0] != 2 || q[3] > 3) return false;
+  return c.cost.size() == c.gen.size();
+}
+
 // ------------------------------------------------------------------- solver --
 struct Result {
   int status = 1, iters = 0, nfact = 0, nrestart = 0, ncor = 0, ncor_ok = 0;
@@ -3146,6 +3153,10 @@ int main(int argc, char** argv) {
     Case c;
     if (!read_case(f.c_str(), c)) {
       std::fprintf(stderr, "cannot read %s\n", f.c_str());
+      continue;
+    }
+    if (!quadratic_costs(c)) {
+      std::fprintf(stderr, "%s: only quadratic generation costs are supported\n", f.c_str());
       continue;
     }
     auto t0 = Clock::now();
