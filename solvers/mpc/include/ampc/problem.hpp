@@ -58,7 +58,7 @@ struct Options {
 enum class Status : int {
   kSolved = 0,      // KKT conditions hold to the requested tolerances
   kInfeasible = 1,  // constraints cannot be met; least-violation (penalized) solution returned
-  kMaxIter = 2,
+  kMaxIter = 2,     // not solved: iteration limit reached, or a NaN or infinite value in the input
 };
 
 struct Info {
