@@ -72,6 +72,8 @@ def make(seed, net, trips):
         rows.append(f"Origin {o}\n" + " ".join(f"{d} : {q};" for d, q in row) + "\n")
     if total == 0:
         rows[0], total = "Origin 1\n2 : 1.0;\n", 1.0
+    if s.random() < 0.3:                                  # the origins may come in any order
+        s.shuffle(rows)
     with open(trips, "w") as f:
         f.write(f"<NUMBER OF ZONES> {zones}\n<TOTAL OD FLOW> {total}\n<END OF METADATA>\n\n" + "\n".join(rows))
     return ["--toll", str(toll), "--dist", str(dist)]

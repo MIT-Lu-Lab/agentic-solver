@@ -16,6 +16,7 @@ limitations under the License.
 
 // TNTP input files. All of this is file I/O and is excluded from the reported solve time.
 #pragma once
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -117,5 +118,6 @@ inline Instance read_instance(const std::string& net, const std::string& trips) 
             if (q > 0 && o != d) I.trips.push_back({o, d, q});
         } else ++p;
     }
+    std::stable_sort(I.trips.begin(), I.trips.end(), [](const auto& a, const auto& b) { return a.o < b.o; });
     return I;
 }
