@@ -1,6 +1,7 @@
 [
   {
     "id": "portfolio",
+    "code": "portfolio",
     "color": "#ff8a66",
     "title": "Portfolio optimization",
     "text": "Which stocks to hold, and when to trade them.",
@@ -128,6 +129,7 @@
   },
   {
     "id": "cancer",
+    "code": "radiotherapy",
     "color": "#f9b4d8",
     "title": "Radiation therapy planning",
     "text": "How to deliver the prescribed radiation dose to a cancerous tumor while protecting nearby organs. Our solver handles all 142 instances in a public benchmark.",
@@ -234,6 +236,7 @@
   },
   {
     "id": "traffic",
+    "code": "traffic",
     "color": "#c9e84f",
     "title": "Traffic assignment",
     "text": "Which routes drivers take across a city when everyone seeks the fastest route and congestion slows traffic.",
@@ -325,6 +328,7 @@
   },
   {
     "id": "uc",
+    "code": "unit-commitment",
     "color": "#5ad9b5",
     "title": "Unit commitment",
     "text": "Which power plants should run each hour to meet demand at the lowest cost.",
@@ -530,6 +534,7 @@
   },
   {
     "id": "acopf",
+    "code": "acopf",
     "color": "#ffd60a",
     "title": "AC optimal power flow",
     "text": "The cheapest way to run a power grid under the full physics of alternating current, on networks with up to 78,484 buses.",
@@ -598,6 +603,7 @@
   },
   {
     "id": "mpc",
+    "code": "mpc",
     "color": "#6fd0ff",
     "title": "Model predictive control",
     "text": "How a robot or rocket should move, with its plan updated many times per second.",
@@ -768,6 +774,7 @@
   },
   {
     "id": "go1",
+    "code": "scopf",
     "color": "#d2c4ff",
     "title": "Security-constrained optimal power flow",
     "label": "GO Challenge 1",
@@ -794,6 +801,7 @@
   },
   {
     "id": "go2",
+    "code": "flexible-scopf",
     "color": "#bda9ff",
     "title": "Security-constrained optimal power flow with flexible demand",
     "label": "GO Challenge 2",
@@ -817,6 +825,7 @@
   },
   {
     "id": "go3",
+    "code": "ac-unit-commitment",
     "color": "#a78eff",
     "title": "Security-constrained AC unit commitment",
     "label": "GO Challenge 3",

@@ -30,6 +30,10 @@ a { color: var(--now); text-underline-offset: 3px; }
 .site nav a { display: inline; padding: 0; border: 0; font-weight: 400; }
 .site nav a:hover { color: inherit; text-decoration: underline; }
 .nav-toggle { display: none; }
+.github { display: inline-flex; align-items: center; gap: 8px; color: inherit; font-weight: 600; text-decoration: none; }
+.site nav .github { display: inline-flex; font-weight: 600; }
+.top .github { font-size: 18px; }
+.top .github span { text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 960px) {
   .site { align-items: center; }
   .nav-toggle { display: flex; gap: 10px; min-height: 38px; border-width: 1.5px; padding: 6px 12px; }
