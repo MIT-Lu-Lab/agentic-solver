@@ -779,7 +779,7 @@
       "text": "of {{n}} final cases yielded a cheaper plan than any team’s published result."
     },
     "shift_s": 0,
-    "headline": "Cheap power that survives a failure",
+    "headline": "Security-constrained optimal power flow",
     "deck": "If a power line fails, others have to take over its load. In a competition by ARPA-E, teams looked for the cheapest plans that are ready for this. In {{better}} of {{n}} final cases, our solver found a cheaper one than any team.",
     "date": "December 28, 2026",
     "caption": "Figure 1. The bars show the four teams whose plans were closest to ours. The drawing shows a small example grid: circles are plants with their price per megawatt-hour, squares are cities, and the numbers inside are megawatts. Choose a plan, and click a line to let it fail.",
@@ -805,7 +805,7 @@
       "text": "of {{n}} final scenarios yielded a better plan than any team’s published result."
     },
     "shift_s": 0,
-    "headline": "When customers help keep the lights on",
+    "headline": "Security-constrained optimal power flow with flexible demand",
     "deck": "If a power line fails, some customers can use less for a while, and some plants can start. In an ARPA-E competition, teams looked for the best plans that count on this. In {{better}} of {{n}} final scenarios, our solver found a better one than any team.",
     "date": "December 28, 2026",
     "caption": "Figure 1. The bars show the four teams whose plans were closest to ours. The drawing shows a small example grid: circles are plants with their price per megawatt-hour, squares are cities, and the numbers inside are megawatts. Choose fixed or flexible demand, and click a line to let it fail.",
@@ -828,7 +828,7 @@
       "text": "of {{n}} final scenarios yielded a better plan than any team’s published result."
     },
     "shift_s": 0,
-    "headline": "Days of grid operation in one plan",
+    "headline": "Security-constrained AC unit commitment",
     "deck": "Which plants run, how much do they produce, and what if a line fails? In the final of an ARPA-E competition, teams planned up to seven days at once. In {{better}} of {{n}} scenarios, our solver found a better plan than any team.",
     "date": "December 28, 2026",
     "caption": "Figure 1. The bars show the four teams whose results were closest to ours, by planning horizon. Shorter is better. The drawing shows a small example grid at four times of a day: circles are plants, dashed ones are off, squares are cities, and the numbers are megawatts. If any one line fails, the others can take over.",
