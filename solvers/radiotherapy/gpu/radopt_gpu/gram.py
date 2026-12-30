@@ -32,18 +32,8 @@ import cupy as cp
 import numpy as np
 
 from . import device
-from .native_loop import _lib
+from .native import address, lib, ptr
 from .ordering import similar_rows
-
-_MIRROR_SRC = r'''
-extern "C" __global__ void mirror(const int q, double* S) {
-    long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
-    if (t >= (long long)q * q) return;
-    int i = t / q, j = t % q;
-    if (j > i) S[(long long)j * q + i] = S[t];
-}
-'''
-_mirror = cp.RawModule(code=_MIRROR_SRC).get_function('mirror')
 
 
 class _Rows:
@@ -56,8 +46,7 @@ class _Rows:
 
 
 def mirror_lower(S):
-    q = S.shape[0]
-    _mirror(((q * q + 255) // 256,), (256,), (np.int32(q), S))
+    lib().gr_mirror(S.shape[0], ptr(S))
     return S
 
 
@@ -78,41 +67,25 @@ def _whole(n, nu, q):
 
 
 class ClusterGram:
-    def __init__(self, A, min_density=0.005, dev=None, dev_sorted=False, gain=5e-4, sizes=(512, 1024, 2048)):
-        """A: host CSR matrix; dev: its device copy (indptr, indices, data) if there is one (used if A's indices are
-        sorted, or if dev_sorted: dev has every row sorted, no column twice).  Rows below min_density always go to the
-        outer-product kernel; the others too, unless the cost model finds clusters faster.  The rows are clustered in the
-        given order or with similar rows together (ordering.py; a cluster then has a small union support), in clusters of one of the given sizes, whichever the cost model prefers.  gain: the seconds
-        that clusters must save per full Gram matrix (they take some 10 to 100 ms to form)"""
-        if device.is_lazy(A) and dev is not None and A.dtype == np.float64:
-            was_sorted = dev_sorted or bool(A._d.has_sorted_indices)       # a stand-in of dev: only its row pointer is read
-            if not was_sorted:
-                A, dev = device.host(A).sorted_indices(), None
-                was_sorted = True
-        else:
-            A = A.tocsr().astype(np.float64, copy=False)
-            was_sorted = bool(A.has_sorted_indices)
-            A.sort_indices()                     # in place, as the host path: the caller's matrix is sorted after this
+    def __init__(self, A, min_density=0.005, gain=5e-4, sizes=(512, 1024, 2048)):
+        """A: CSR matrix on the device (device.py).  Rows below min_density always go to the outer-product kernel; the others too,
+        unless the cost model finds clusters faster.  The rows are clustered in the given order or with similar rows together
+        (ordering.py; a cluster then has a small union support), in clusters of one of the given sizes, whichever the cost model
+        prefers.  gain: the seconds that clusters must save per full Gram matrix (they take some 10 to 100 ms to form)"""
         m, q = A.shape
-        if dev is None or not (was_sorted or dev_sorted):
-            dev = (device.upload(A.indptr), device.upload(A.indices), device.upload(A.data))
-        dp, di, dd = dev
-        dp = dp.astype(cp.int64, copy=False)
-        nr = np.diff(A.indptr)
+        dp, di, dd = A.indptr.astype(cp.int64), A.indices, A.data
         nr_d = cp.diff(dp)
+        nr = cp.asnumpy(nr_d)
         work = (nr.astype(float) ** 2) / 2
         sel = np.where(nr >= max(min_density * q, 1.0))[0]
         by_rows = work[sel].sum() / rate_atomic(q)
         if by_rows < gain:
             sel = np.zeros(0, np.int64)
-        self.choice = 'given'
         if len(sel):
-            # A[sel] on the device: the rows in the given order (scipy's row selection, device.select)
-            bd, bi, bp, _ = device.select(dp, di, dd, (m, q), rows=sel, cols=None, host=False)
-            col_d = bi.astype(cp.int32)
-            row_d = cp.repeat(cp.arange(len(sel), dtype=cp.int32), cp.diff(bp.astype(cp.int64)))
-            sel_r = sel[cp.asnumpy(similar_rows(bp, bi, q, sizes))]
-            del bd, bi, bp
+            B = device.select(A, sel)
+            col_d, row_d = B.indices, cp.repeat(cp.arange(len(sel), dtype=cp.int32), cp.diff(B.indptr))
+            sel_r = sel[cp.asnumpy(similar_rows(B.indptr, B.indices, q, sizes))]
+            del B
             where = np.full(m, -1, np.int64); where[sel] = np.arange(len(sel))
 
             def model_cost(s_, n_):
@@ -124,11 +97,11 @@ class ClusterGram:
                 nn = cp.minimum(n_, len(s_) - cp.arange(ncl) * n_).astype(cp.float64)
                 fl, sc = float((nn * u * u).sum()), float((0.5 * u * u).sum())
                 return fl / RATE_SYRK + sc / RATE_SCATTER + ncl * T_LAUNCH
-            cands = [(k_, s_, n_) for k_, s_ in (('given', sel), ('ordered', sel_r)) for n_ in sizes]
-            costs = [model_cost(s_, n_) for _, s_, n_ in cands]
-            self.choice, sel, nc = cands[int(np.argmin(costs))]
+            cands = [(s_, n_) for s_ in (sel, sel_r) for n_ in sizes]
+            costs = [model_cost(s_, n_) for s_, n_ in cands]
+            sel, nc = cands[int(np.argmin(costs))]
             if min(costs) > by_rows - gain:
-                self.choice, sel = 'rows', np.zeros(0, np.int64)
+                sel = np.zeros(0, np.int64)
             del col_d, row_d
         self.q, self.nsel, self.clusters = q, len(sel), []
         if self.nsel:
@@ -141,9 +114,9 @@ class ClusterGram:
             rp = cp.zeros(m + 1, cp.int64); rp[1:] = cp.cumsum(nr_d * keep_d)
             self.sparse = _Rows(rp, di[ek], dd[ek], m)
             del ek
-            bd, bi, bp, _ = device.select(dp, di, dd, (m, q), rows=sel, cols=None, host=False)
-            self.rowk = _Rows(bp.astype(cp.int64), bi, bd, len(sel))
-            del bd, bi, bp
+            B = device.select(A, sel)
+            self.rowk = _Rows(B.indptr, B.indices, B.data, len(sel))
+            del B
             ptr = np.concatenate([[0], np.cumsum(nr[sel])])
             col, val, rowidx = self.rowk.col, self.rowk.val, self.rowk.rowidx
             for i in range(0, self.nsel, nc):
@@ -164,27 +137,24 @@ class ClusterGram:
         else:
             self.sparse = _Rows(dp, di, dd, m)
         self.nnz = A.nnz
-
         self._native()
 
     def _native(self):
         """the object of native/gram.cu; it refers to the arrays kept here"""
-        L = self.L = _lib()
         host = lambda v, t: np.ascontiguousarray(np.asarray(v, t))
-        ptr = lambda a: 0 if a is None else a.data.ptr
         G = (self.sparse, self.rowk if self.nsel else self.sparse)
         a = [host([n for _, n, _, _ in self.clusters], np.int32), host([D.shape[1] for *_, D in self.clusters], np.int32),
-             host([ptr(U) for _, _, U, _ in self.clusters], np.uint64), host([ptr(D) for *_, D in self.clusters], np.uint64),
-             host([g.nnz for g in G], np.int64), host([ptr(x) for g in G for x in (g.rowidx, g.rowptr, g.col, g.val)], np.uint64),
+             host([address(U) for _, _, U, _ in self.clusters], np.uint64), host([address(D) for *_, D in self.clusters], np.uint64),
+             host([g.nnz for g in G], np.int64), host([address(x) for g in G for x in (g.rowidx, g.rowptr, g.col, g.val)], np.uint64),
              host([rate_atomic(self.q), RATE_SYRK, RATE_SCATTER, T_LAUNCH], np.float64)]
         sel, work = (self.sel, host(self.work, np.float64)) if self.nsel else (None, np.zeros(1))
-        self.h = L.gr_new(self.q, self.nsel, ptr(sel), work.ctypes.data, len(self.clusters), *(x.ctypes.data for x in a))
+        self.h = lib().gr_new(self.q, self.nsel, ptr(sel), work.ctypes.data, len(self.clusters), *(x.ctypes.data for x in a))
         self.block = max([int(D.size) for *_, D in self.clusters], default=0)
         self.triangle = max([int(U.size) ** 2 for _, _, U, _ in self.clusters if U is not None], default=0)
 
     def __del__(self):
         if getattr(self, 'h', None):
-            self.L.gr_free(self.h); self.h = None
+            lib().gr_free(self.h); self.h = None
 
     def __call__(self, w, out=None, zero=True, mirror=True):
         """S (+)= A' diag(w) A.  zero=False adds into `out`; mirror=False leaves one triangle stale."""
@@ -194,7 +164,41 @@ class ClusterGram:
             S.fill(0.0)
         w = cp.ascontiguousarray(cp.asarray(w, dtype=cp.float64))
         R, T = cp.empty(self.block), cp.empty(self.triangle)
-        self.L.gr_add(self.h, w.data.ptr, S.data.ptr, R.data.ptr, T.data.ptr)
+        lib().gr_add(self.h, ptr(w), ptr(S), ptr(R), ptr(T))
         if mirror:
             mirror_lower(S)
         return S
+
+
+class FoldedGram:
+    """The same for the operator K = T [A; I] of the solver.  Rows of K that are multiples of one row of A, without entries on u, have one
+    outer product up to a factor: they share a row here, with their weights summed.  That is up to 60 % less work."""
+
+    def __init__(self, K, T, nr, **options):
+        """K, T: on the device; the columns of T below nr are the rows of A"""
+        p, i, v = (cp.asnumpy(a) for a in (T.indptr, T.indices, T.data))
+        m = len(p) - 1
+        one = np.flatnonzero(np.diff(p) == 1)
+        one = one[i[p[one]] < nr]
+        _, first, which = np.unique(i[p[one]], return_index=True, return_inverse=True)
+        like = one[first][which]                                    # the first row with the same row of A
+        keep = np.ones(m, bool); keep[one] = False; keep[like] = True
+        self.n = int(keep.sum())
+        self.to = None
+        if self.n < m:
+            to, f = np.cumsum(keep) - 1, np.ones(m)
+            to[one], f[one] = to[like], (v[p[one]] / v[p[like]]) ** 2
+            self.to, self.factor = cp.asarray(to), cp.asarray(f)
+            K = device.select(K, np.flatnonzero(keep))
+        self.gram = ClusterGram(K, **options)
+
+    def weights(self, w):
+        """the weights of the rows here from those of the rows of K"""
+        return w if self.to is None else cp.bincount(self.to, weights=self.factor * w, minlength=self.n)
+
+    def add(self, w, out, zero):
+        """out (+)= K' diag K for folded weights, one triangle"""
+        self.gram(w, out=out, zero=zero, mirror=False)
+
+    def __call__(self, w):
+        return self.gram(self.weights(w))

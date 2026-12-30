@@ -20,7 +20,7 @@ radopt-cpu-solve = "radopt_cpu.__main__:main"
 packages = ["radopt_cpu"]
 
 [tool.setuptools.package-data]
-radopt_cpu = ["native/*.c", "native/*.h"]
+radopt_cpu = ["native/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

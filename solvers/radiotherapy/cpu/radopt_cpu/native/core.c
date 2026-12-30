@@ -14,11 +14,12 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-/* The numerical kernels of the CPU solvers, C11 with OpenMP: sparse products, the clustered weighted Gram matrix, the
+/* The numerical kernels of the CPU solver, C11 with OpenMP: sparse products, the clustered weighted Gram matrix, the
    Cholesky factor and its solves, the row functions, and the iteration of the Gram-metric PDHG with its acceleration.
    BLAS and LAPACK are reached through function pointers given at start-up (ra_blas).  Dense matrices are stored by
    columns, lower triangle. */
 #include "core.h"
+#include "span.h"
 
 static gemm_t gemm_; static potrf_t potrf_; static trtri_t trtri_; static spotrf_t spotrf_; static strtri_t strtri_;
 void ra_blas(void* g, void* p, void* t, void* sp, void* st) {
@@ -40,8 +41,9 @@ void ra_mv(i64 m, i64 n, const i64* ptr, const i32* idx, const double* val, cons
     csr_t M = {m, n, ptr, idx, val};
     mv(&M, x, y, 0);
 }
-/* y = M'x without a stored transpose: a private vector per thread */
-void ra_mtv(i64 m, i64 n, const i64* ptr, const i32* idx, const double* val, const double* x, double* y) {
+/* y = f(M)'x without a stored transpose: a private vector per thread; f(v) = v, |v| or v^2 for each entry */
+enum { PLAIN, ABSOLUTE, SQUARE };
+static inline __attribute__((always_inline)) void mtv(i64 m, i64 n, const i64* ptr, const i32* idx, const double* val, const double* x, double* y, const int f) {
     csr_t M = {m, n, ptr, idx, val};
     int nt = threads_for((double)ptr[m] + m);
     double* w = (double*)calloc((size_t)nt * n + 1, 8);
@@ -50,12 +52,41 @@ void ra_mtv(i64 m, i64 n, const i64* ptr, const i32* idx, const double* val, con
         int t = omp_get_thread_num(), k = omp_get_num_threads();
         double* p = w + (size_t)t * n;
         i64 lo, hi; share(&M, k, t, &lo, &hi);
-        for (i64 i = lo; i < hi; ++i) { double a = x[i]; if (a != 0.0) for (i64 j = ptr[i]; j < ptr[i + 1]; ++j) p[idx[j]] += a * val[j]; }
+        for (i64 i = lo; i < hi; ++i) { double a = x[i]; if (a != 0.0) for (i64 j = ptr[i]; j < ptr[i + 1]; ++j) p[idx[j]] += a * (f == ABSOLUTE ? fabs(val[j]) : f == SQUARE ? val[j] * val[j] : val[j]); }
 #pragma omp barrier
 #pragma omp for schedule(static)
         for (i64 j = 0; j < n; ++j) { double s = 0.0; for (int r = 0; r < k; ++r) s += w[(size_t)r * n + j]; y[j] = s; }
     }
     free(w);
+}
+void ra_mtv(i64 m, i64 n, const i64* ptr, const i32* idx, const double* val, const double* x, double* y) { mtv(m, n, ptr, idx, val, x, y, PLAIN); }
+void ra_mtv_squares(i64 m, i64 n, const i64* ptr, const i32* idx, const double* val, const double* x, double* y) { mtv(m, n, ptr, idx, val, x, y, SQUARE); }
+/* y = |M| x */
+static void mv_abs(const csr_t* M, const double* x, double* y) {
+#pragma omp parallel num_threads(threads_for((double)M->ptr[M->m] + M->m))
+    {
+        i64 lo, hi; share(M, omp_get_num_threads(), omp_get_thread_num(), &lo, &hi);
+        const i32* c = M->idx; const double* v = M->val;
+        for (i64 i = lo; i < hi; ++i) {
+            double s = 0.0; const i64 e = M->ptr[i + 1];
+#pragma omp simd reduction(+ : s)
+            for (i64 k = M->ptr[i]; k < e; ++k) s += fabs(v[k]) * x[c[k]];
+            y[i] = s;
+        }
+    }
+}
+/* the row sums r and the column sums c of |K| for K = T [A; I] without cancellation, A nr x q */
+void ra_abs_sums(i64 nr, i64 q, const i64* aptr, const i32* aidx, const double* aval, i64 m, const i64* tptr, const i32* tidx, const double* tval, double* r, double* c) {
+    double *x = dnew(nr + q), *t = dnew(nr + q), *one = dnew(MAX(m, q));
+    csr_t A = {nr, q, aptr, aidx, aval}, T = {m, nr + q, tptr, tidx, tval};
+    for (i64 i = 0; i < MAX(m, q); ++i) one[i] = 1.0;
+    mv_abs(&A, one, x);
+    memcpy(x + nr, one, (size_t)q * 8);
+    mv_abs(&T, x, r);
+    mtv(m, nr + q, tptr, tidx, tval, one, t, ABSOLUTE);
+    mtv(nr, q, aptr, aidx, aval, t, c, ABSOLUTE);
+    for (i64 j = 0; j < q; ++j) c[j] += t[nr + j];
+    free(x); free(t); free(one);
 }
 /* the transpose by rows, and for each of its entries the position of the entry in M */
 void ra_transpose(i64 m, i64 n, const i64* ptr, const i32* idx, i64* tptr, i32* tidx, i64* pos) {
@@ -84,36 +115,7 @@ void ra_take(i64 n, const double* a, const i64* pos, double* out) {
     for (i64 i = 0; i < n; ++i) out[i] = a[pos[i]];
 }
 
-/* ---- operations of the structure recovery ---- */
-/* per row: entries != 0 whose column has x != 0 */
-void ra_row_count(i64 m, const i64* ptr, const i32* idx, const double* val, const signed char* x, i64* out) {
-#pragma omp parallel for schedule(guided, 256)
-    for (i64 i = 0; i < m; ++i) { i64 c = 0; for (i64 k = ptr[i]; k < ptr[i + 1]; ++k) c += val[k] != 0.0 && x[idx[k]]; out[i] = c; }
-}
-/* per row: the sum of val x[idx] from left to right, every product and sum rounded (the result depends on the data alone) */
-__attribute__((optimize("fp-contract=off", "no-tree-vectorize")))
-void ra_row_sum(i64 m, const i64* ptr, const i32* idx, const double* val, const double* x, double* out) {
-#pragma omp parallel for schedule(guided, 256)
-    for (i64 i = 0; i < m; ++i) { double a = 0.0; for (i64 k = ptr[i]; k < ptr[i + 1]; ++k) { double t = val[k] * x[idx[k]]; a = a + t; } out[i] = a; }
-}
-void ra_row_maxabs(i64 m, const i64* ptr, const double* val, double* out) {
-#pragma omp parallel for schedule(guided, 256)
-    for (i64 i = 0; i < m; ++i) { double a = 0.0; for (i64 k = ptr[i]; k < ptr[i + 1]; ++k) a = fmax(a, fabs(val[k])); out[i] = a; }
-}
-/* per column: entries > 0 and < 0 in the rows of the mask */
-void ra_col_signs(i64 m, i64 n, const i64* ptr, const i32* idx, const double* val, const signed char* rows, i64* npos, i64* nneg) {
-    int nt = omp_get_max_threads();
-    i64* w = (i64*)calloc((size_t)nt * 2 * n + 1, 8);
-#pragma omp parallel num_threads(nt)
-    {
-        int k = omp_get_num_threads(); i64* p = w + (size_t)omp_get_thread_num() * 2 * n;
-#pragma omp for schedule(guided, 256)
-        for (i64 i = 0; i < m; ++i) if (rows[i]) for (i64 j = ptr[i]; j < ptr[i + 1]; ++j) { if (val[j] > 0.0) p[idx[j]]++; else if (val[j] < 0.0) p[n + idx[j]]++; }
-#pragma omp for schedule(static)
-        for (i64 j = 0; j < n; ++j) { i64 a = 0, b = 0; for (int t = 0; t < k; ++t) { a += w[(size_t)t * 2 * n + j]; b += w[(size_t)t * 2 * n + n + j]; } npos[j] = a; nneg[j] = b; }
-    }
-    free(w);
-}
+/* ---- sparse matrices ---- */
 /* the rows `rows` (NULL: all) with the columns map[j] >= 0 renumbered to map[j]; keep (NULL: all) masks rows out, drop leaves
    zeros out.  First call with oidx NULL: fills optr; second: the entries */
 void ra_select(i64 nr, const i64* rows, const i64* ptr, const i32* idx, const double* val, const i32* map, const signed char* keep, int drop,
@@ -152,12 +154,34 @@ void ra_to_dense(i64 q, const i64* ptr, const i32* idx, const double* val, doubl
    block on the union U of their columns.  The matrix is cut into tiles; a tile adds up the products of the clusters'
    columns that fall into it in a buffer that stays in the cache, and belongs to one thread.  Sparse rows go by outer
    products, the thread of a column adding its part of every row. */
+typedef struct { uint64_t key; i64 row; } keyed_t;
+static int by_key(const void* a, const void* b) {
+    const keyed_t *x = (const keyed_t*)a, *y = (const keyed_t*)b;
+    return x->key != y->key ? (x->key < y->key ? -1 : 1) : (x->row > y->row) - (x->row < y->row);
+}
+/* the rows with at least `least` entries, ordered by the set of column blocks they touch (blocks of `width` columns, at most 64),
+   so that neighbors have similar columns; returns their number */
+i64 ra_similar_rows(i64 m, i64 q, const i64* ptr, const i32* idx, double least, i64 width, i64* order) {
+    const i64 nb = (q + width - 1) / width;
+    keyed_t* k = (keyed_t*)malloc((size_t)(m + 1) * sizeof *k);
+    i64 n = 0;
+    for (i64 i = 0; i < m; ++i) if ((double)(ptr[i + 1] - ptr[i]) >= least) k[n++].row = i;
+#pragma omp parallel for schedule(guided, 256)
+    for (i64 r = 0; r < n; ++r) {
+        uint64_t s = 0;
+        for (i64 j = ptr[k[r].row]; j < ptr[k[r].row + 1]; ++j) s |= (uint64_t)1 << (nb - 1 - idx[j] / (i32)width);
+        k[r].key = s;
+    }
+    qsort(k, (size_t)n, sizeof *k, by_key);
+    for (i64 r = 0; r < n; ++r) order[r] = k[r].row;
+    free(k);
+    return n;
+}
 typedef struct { i64 n; const i64* rows; i64 nu; i32* U; i32* tp; double* D; } cluster_t;
 typedef struct {
     i64 m, q; int nb, ntile;                             /* tile width and number of tiles */
     csr_t A; const i64* tptr; const i32* tidx; const i64* tpos;
     i64 nc; cluster_t* c; i64* order; char* clustered;
-    double flops;
 } gram_t;
 #define RATE_DENSE 3.0e10                                /* flops per second and thread of a small matrix product */
 #define RATE_OUTER 5.0e8                                 /* scattered additions per second and thread */
@@ -202,7 +226,6 @@ void* ra_gram_new(i64 m, i64 q, const i64* ptr, const i32* idx, const double* va
         }
         free(pos);
     }
-    for (i64 k = 0; k < g->nc; ++k) if (g->c[k].n) g->flops += (double)g->c[k].n * g->c[k].nu * g->c[k].nu;
     return g;
 }
 void ra_gram_free(void* v) {
@@ -211,12 +234,6 @@ void ra_gram_free(void* v) {
     for (i64 k = 0; k < g->nc; ++k) { free(g->c[k].U); free(g->c[k].tp); free(g->c[k].D); }
     free(g->c); free(g->order); free(g->clustered); free(g);
 }
-double ra_gram_info(void* v, i64* clusters, i64* rows) {
-    gram_t* g = (gram_t*)v; *clusters = 0; *rows = 0;
-    for (i64 k = 0; k < g->nc; ++k) if (g->c[k].n) { ++*clusters; *rows += g->c[k].n; }
-    return g->flops;
-}
-
 typedef struct { i64 n; const double* D; double* own; double* w; } active_t;    /* a cluster's rows of nonzero weight */
 
 /* S += A' diag(w) A (lower triangle; BLAS must run on the calling thread alone) */
@@ -325,16 +342,6 @@ void ra_dense_rows(i64 q, i64 n, const double* R, const double* w, double* S) {
         for (i64 i = j; i < q; ++i) s[i] += a * k[i];
     }
 }
-void ra_dense_rowss(i64 q, i64 n, const double* R, const double* w, float* S) {
-#pragma omp parallel for schedule(dynamic, 16)
-    for (i64 j = 0; j < q; ++j) for (i64 r = 0; r < n; ++r) {
-        const double* k = R + r * q; double a = w[r] * k[j]; float* s = S + j * q;
-        if (a == 0.0) continue;
-#pragma omp simd
-        for (i64 i = j; i < q; ++i) s[i] += (float)(a * k[i]);
-    }
-}
-
 /* ---- Cholesky factor and solves by block substitution with inverted diagonal blocks ----
    The solves may use the factor rounded to single precision: a step only needs the solution of S d = g to a small relative
    error, and g goes to zero. */
@@ -468,16 +475,6 @@ void ra_prox(i64 m, const i64* ptr, const double* b, const double* G, const doub
     }
 }
 
-/* per row i the entries x0[i] and x0[i] + (d[ptr[i]] + ... + d[k]), one more than breakpoints */
-void ra_running(i64 n, const i64* ptr, const double* x0, const double* d, double* out) {
-#pragma omp parallel for schedule(static)
-    for (i64 i = 0; i < n; ++i) {
-        double c = 0.0, *o = out + ptr[i] + i;
-        *o++ = x0[i];
-        for (i64 k = ptr[i]; k < ptr[i + 1]; ++k) { c += d[k]; *o++ = x0[i] + c; }
-    }
-}
-
 /* the budget groups: projection onto {z <= cap, sum vol (z - t)_+ <= L}: z_i = min(cap, max(t, v_i - lam sh_i)) where
    v_i > t, lam >= 0 the root of the equation (0 if it holds without); safeguarded Newton from the last multiplier */
 static double sum_parts(const double* part, int k, int e) { double s = 0.0; for (int r = 0; r < k; ++r) s += part[r * 8 + e]; return s; }
@@ -530,7 +527,6 @@ static void max_group(const max_t_* M, i64 g, const double* v, const double* sig
     for (i64 i = i0; i < i1; ++i) z[i] = v[i] - fmax(sg[i] * (v[i] - b[i]) - th, 0.0) / sg[i];
     if (t == 0) *th_io = th;
 }
-
 /* ---- the iteration ---- */
 #define AAMAX 32
 #define PW (2 * (AAMAX + 2) + 8)                         /* room of one thread for its partial sums */
@@ -538,8 +534,8 @@ typedef struct {
     i64 q, m, ne;
     csr_t A, At, T, Tt, H; const double* Hd;             /* K = T [A; I], scaled; H sparse, or dense (lower triangle) in Hd */
     const double *c, *Dr, *Dr2;
-    pwq_t f; bud_t B; max_t_ M;
-    double *lam, *th;                                    /* multipliers of the groups */
+    pwq_t f; bud_t B; max_t_ M; span_t W;
+    double *lam, *th, *wd;                                   /* multipliers of the groups */
     const double *s; double* sh;                         /* row weights; shifts of the budget rows */
     chol_t* chol;
     double *u, *y, *v, *ut, *yt, *vt, *w, *z;            /* the point, and the step from it */
@@ -548,7 +544,6 @@ typedef struct {
     int aa, hist, n, col, cur, fb; double rho, rn_prev;  /* acceleration: memory, history, ring position */
     double *F[2][3], *P[3], *X[3], *R, *BU, *BY, *BV, *fbp[3], GG[(AAMAX + 2) * (AAMAX + 2)];
     int nh, mix; double gam[AAMAX];
-    i64 acc, rej;
 } loop_t;
 
 /* out = K x for x on the columns (te: work of size ne + q) */
@@ -618,10 +613,13 @@ void ra_loop_matrix(void* v, int which, i64 m, i64 n, const i64* ptr, const i32*
 void ra_loop_dense(void* v, const double* H) { ((loop_t*)v)->Hd = H; }
 void ra_loop_data(void* v, const double* c, const double* Dr, const double* Dr2, const i64* ptr, const double* b, const double* G, const double* S,
                   const double* lo, const double* hi, i64 nb, const i64* bptr, const i64* bidx, const double* vol, const double* t, const double* cap,
-                  const double* L, double* lam, i64 nm, const i64* mptr, const i64* midx, const double* sg, const double* mb, const double* mc, double* th) {
+                  const double* L, double* lam, i64 nm, const i64* mptr, const i64* midx, const double* sg, const double* mb, const double* mc, double* th,
+                  i64 nw, const i64* wptr, const i64* widx, const double* wg, const double* wb, const double* wc,
+                  const double* least, const double* most, double* wd) {
     loop_t* h = (loop_t*)v;
     h->c = c; h->Dr = Dr; h->Dr2 = Dr2; h->f = (pwq_t){h->m, ptr, b, G, S, lo, hi};
     h->B = (bud_t){nb, bptr, bidx, vol, t, cap, L}; h->M = (max_t_){nm, mptr, midx, sg, mb, mc}; h->lam = lam; h->th = th;
+    h->W = (span_t){nw, wptr, widx, wg, wb, wc, least, most}; h->wd = wd;
 }
 /* the weights s and the factor that holds them; ref: the weight the shifts of the budget rows are relative to */
 void ra_loop_weights(void* v, const double* s, void* chol, double ref) {
@@ -631,7 +629,6 @@ void ra_loop_weights(void* v, const double* s, void* chol, double ref) {
 double* ra_loop_vector(void* v, int which) {
     loop_t* h = (loop_t*)v; double* a[8] = {h->u, h->y, h->v, h->ut, h->yt, h->vt, h->w, h->z}; return a[which];
 }
-void ra_loop_counts(void* v, i64* out) { out[0] = ((loop_t*)v)->acc; out[1] = ((loop_t*)v)->rej; }
 /* sets the current point and drops the history */
 void ra_loop_point(void* v, const double* u, const double* y, const double* Ku) {
     loop_t* h = (loop_t*)v;
@@ -641,7 +638,7 @@ void ra_loop_point(void* v, const double* u, const double* y, const double* Ku) 
 }
 /* the rows of groups: z from the arguments arg and weights sig (NULL: 1); called by every thread of a team, z complete after
    the barrier at the end */
-static void groups(loop_t* h, const double* arg, const double* sig, const double* sh, double* lam, double* th, double* z, int t, int k) {
+static void groups(loop_t* h, const double* arg, const double* sig, const double* sh, double* lam, double* th, double* wd, double* z, int t, int k) {
     for (int e = 0; e < 2; ++e) for (i64 g = 0; g < (e ? h->M.ng : h->B.ng); ++g) {
         const i64* p = e ? h->M.ptr : h->B.ptr; const i64* idx = (e ? h->M.idx : h->B.idx) + p[g];
         const i64 n = p[g + 1] - p[g], i0 = cut_(n, t, k), i1 = cut_(n, t + 1, k);
@@ -651,21 +648,26 @@ static void groups(loop_t* h, const double* arg, const double* sig, const double
         for (i64 i = i0; i < i1; ++i) z[idx[i]] = h->gz[i];
         BARRIER
     }
+    for (i64 g = cut_(h->W.ng, t, k); g < cut_(h->W.ng, t + 1, k); ++g) {        /* short groups: each by one thread */
+        const span_t* w = &h->W; const i64 a = w->ptr[g];
+        wd[g] = span_prox(w->ptr[g + 1] - a - 1, w->idx + a, w->sg + a, w->b + a, w->c[g], w->least[g], w->most[g], arg, NULL, sig, z);
+    }
+    BARRIER
 }
-/* prox of all rows with unit weights, multipliers of the groups in lam, th; curv may be NULL */
-void ra_loop_prox(void* v, const double* arg, double* lam, double* th, double* z, double* curv) {
+/* prox of all rows with unit weights, multipliers of the groups in lam, th, wd; curv may be NULL */
+void ra_loop_prox(void* v, const double* arg, double* lam, double* th, double* wd, double* z, double* curv) {
     loop_t* h = (loop_t*)v; const pwq_t* f = &h->f;
     ra_prox(f->m, f->ptr, f->b, f->G, f->S, f->lo, f->hi, arg, NULL, z, curv);
-    if (h->B.ng || h->M.ng) {
+    if (h->B.ng || h->M.ng || h->W.ng) {
 #pragma omp parallel num_threads(threads_for(8.0 * h->m))
-        groups(h, arg, NULL, h->B.vol, lam, th, z, omp_get_thread_num(), omp_get_num_threads());
+        groups(h, arg, NULL, h->B.vol, lam, th, wd, z, omp_get_thread_num(), omp_get_num_threads());
     }
 }
 /* one PDHG step:  ut = u - S^-1 (H u + c + K'y),  vt = K ut,  w = y + s (2 vt - v),  z = prox at w / (s Dr),  yt = w - s Dr z;
    called by every thread of a team */
 static void step(loop_t* h, int t, int k) {
     const i64 q = h->q, ne = h->ne;
-    const int grouped = h->B.ng || h->M.ng;
+    const int grouped = h->B.ng || h->M.ng || h->W.ng;
     const double* e = h->te + ne;
     i64 lo, hi;
     share(&h->Tt, k, t, &lo, &hi);
@@ -695,9 +697,10 @@ static void step(loop_t* h, int t, int k) {
     }
     BARRIER
     if (!grouped) return;
-    groups(h, h->arg, h->sig, h->sh, h->lam, h->th, h->z, t, k);
-    for (int b = 0; b < 2; ++b) {
-        const i64* idx = b ? h->M.idx : h->B.idx; const i64 n = b ? (h->M.ng ? h->M.ptr[h->M.ng] : 0) : (h->B.ng ? h->B.ptr[h->B.ng] : 0);
+    groups(h, h->arg, h->sig, h->sh, h->lam, h->th, h->wd, h->z, t, k);
+    const i64 *id[3] = {h->B.idx, h->M.idx, h->W.idx}, *pt[3] = {h->B.ptr, h->M.ptr, h->W.ptr}, ng[3] = {h->B.ng, h->M.ng, h->W.ng};
+    for (int b = 0; b < 3; ++b) {
+        const i64 *idx = id[b], n = ng[b] ? pt[b][ng[b]] : 0;
         for (i64 l = cut_(n, t, k); l < cut_(n, t + 1, k); ++l) { i64 i = idx[l]; h->yt[i] = h->w[i] - h->s[i] * h->Dr[i] * h->z[i]; }
     }
     BARRIER
@@ -760,7 +763,7 @@ static void accelerate(loop_t* h, int t, int k) {
             for (int a = 0; a < nh; ++a) for (int b = 0; b < nh; ++b) G[a * nh + b] = GG[a * w + b];
         }
         h->mix = 0;
-        if (h->fb && rn > h->rn_prev) { h->u = h->fbp[0]; h->y = h->fbp[1]; h->v = h->fbp[2]; h->hist = 0; h->n = 0; h->fb = 0; h->rej++; }
+        if (h->fb && rn > h->rn_prev) { h->u = h->fbp[0]; h->y = h->fbp[1]; h->v = h->fbp[2]; h->hist = 0; h->n = 0; h->fb = 0; }
         else {
             if (hist) h->n++;
             h->hist = 1; h->cur = 1 - h->cur; h->rn_prev = rn; h->fb = 0;
@@ -787,7 +790,7 @@ static void accelerate(loop_t* h, int t, int k) {
     BARRIER
     SINGLE
     {
-        h->fbp[0] = Fn[0]; h->fbp[1] = Fn[1]; h->fbp[2] = Fn[2]; h->fb = 1; h->acc++;
+        h->fbp[0] = Fn[0]; h->fbp[1] = Fn[1]; h->fbp[2] = Fn[2]; h->fb = 1;
         h->u = h->X[0]; h->y = h->X[1]; h->v = h->X[2];
     }
 }

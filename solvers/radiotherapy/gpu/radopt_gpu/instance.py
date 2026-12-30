@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""A problem with everything the solvers share: the recovered structure, the assembled model and the checker."""
+"""A problem with everything the solves share: the recovered structure, the assembled model and the checker."""
 import copy
 import time
 from dataclasses import dataclass, field
@@ -22,8 +22,7 @@ import numpy as np
 
 from . import device, loader
 from .memo import Memo
-from .model import assemble
-from .recovery import recover_structure, set_separable
+from .recovery import assemble, recover_structure, set_separable
 from .verify import Checker
 
 
@@ -46,7 +45,7 @@ class Result:
 
     def __repr__(self):
         r = self.residuals
-        return ('Result(%s: objective %.10e, %d iterations, solve %.3f s, set-up %.3f s, primal %.1e, dual %.1e, gap %.1e)' % (
+        return ('Result(%s: objective %.10e, %d iterations, solve %.3f s, setup %.3f s, primal %.1e, dual %.1e, gap %.1e)' % (
             self.status, self.objective, self.iterations, self.solve_time, self.setup_time, r['primal_res'], r['dual_res'], r['gap']))
 
 
@@ -54,7 +53,7 @@ class Instance:
     """problem: a RadOptLIB name ('rt-qp-0062'), the path of an .h5 file, or any object with the attributes Q, q, c, G, h,
     l, u of   minimize 1/2 x'Qx + q'x + c  subject to  G x <= h, l <= x <= u   (Q and G SciPy sparse, Q symmetric)
 
-    reuse=True keeps the intermediate results of the set-up on the device, for `update` and repeated solves; it needs more
+    reuse=True keeps the intermediate results of the setup on the device, for `update` and repeated solves; it needs more
     device memory."""
 
     def __init__(self, problem, verbose=False, reuse=False):
@@ -64,7 +63,6 @@ class Instance:
         self.problem = problem
         self.name = getattr(problem, 'name', 'problem')
         self.load_time = time.time() - t
-        device.release()                     # the copies kept for an earlier instance
         t = time.time()
         self.memo = Memo(reuse)
         self.gram_parts = None               # (operator, Gram matrices) of the last solve, with reuse
@@ -89,8 +87,6 @@ class Instance:
             p.c = float(c)
         if separable is not None:
             set_separable(p, np.asarray(separable[0], np.int64), np.asarray(separable[1], np.float64), self.memo)
-        if not self.memo.keep:
-            device.release()
         self.problem = p
         for k in ('model', 'checker'):
             self.__dict__.pop(k, None)
@@ -105,8 +101,8 @@ class Instance:
 
     @cached_property
     def model(self):
-        """the split form of the first-order method (model.assemble)"""
-        P = assemble(self.form, self.memo)
+        """the split form of the first-order method (recovery.assemble)"""
+        P = assemble(self.form, self.record, self.memo)
         self.checker.attach(P)
         return P
 

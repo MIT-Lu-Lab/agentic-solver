@@ -25,6 +25,49 @@ def test_small_problem(small):
         assert abs(ev[k] - r.residuals[k]) <= 1e-12 + 1e-3 * abs(ev[k])
 
 
+def test_spans(spans):
+    """goals on a largest minus a smallest value: their two columns leave the problem, and the polish finds the exact solution"""
+    from radopt_gpu.gram_pdhg import GramPDHG
+    inst = Instance(spans)
+    assert inst.stats['spans'] == 6 and inst.stats['q'] == 25
+    r = solve(inst, tol=1e-8)
+    assert r.status == 'OPTIMAL' and accepted(spans, r, 1e-8)['ok']
+    g = GramPDHG(inst, 1e-6)
+    s = g.solve()
+    g.tol = 1e-12
+    ok, point = g.polish_rounds((s.state['u'], s.state['y'], g.K(s.state['u'])))
+    assert ok and abs(g.official(*point)['objective'] - r.objective) <= 1e-7 * (1.0 + abs(r.objective))
+
+
+@pytest.mark.parametrize('reuse', [True, False])
+def test_update_of_spans(spans, reuse):
+    """other weights and limits of the goals on a largest minus a smallest value"""
+    inst = Instance(spans, reuse=reuse)
+    r = solve(inst, tol=1e-8)
+    n, m = len(spans.q), len(spans.h)
+    q, h = spans.q.copy(), spans.h.copy()
+    q[n - 18 + 2::3] *= [3.0, 0.1, 0.02, 0.2, 2.0, 0.01]         # the slack of every group is the last of its three columns
+    h[m - 66 + 10::11] += 0.2                                    # the limit is the last of its eleven rows
+    inst.update(q=q, h=h)
+    r = solve(inst, tol=1e-8, warm_start=r)
+    s = solve(Instance(inst.problem), tol=1e-8)                  # from scratch
+    assert inst.stats['spans'] == 6
+    assert accepted(inst.problem, r, 1e-8)['ok'] and accepted(inst.problem, s, 1e-8)['ok']
+    assert abs(r.objective - s.objective) <= 1e-7 * (1.0 + abs(s.objective))
+
+
+def test_spans_that_do_not_match(spans):
+    """a member that bounds only one of the two columns: they stay variables, the solution is the same problem's"""
+    h = spans.h.copy()
+    first = len(h) - 11 * 6                                          # the first member of the first group
+    h[first] += 0.5
+    spans.h = h
+    inst = Instance(spans)
+    assert inst.stats['spans'] == 5 and inst.stats['q'] == 27
+    r = solve(inst, tol=1e-8)
+    assert r.status == 'OPTIMAL' and accepted(spans, r, 1e-8)['ok']
+
+
 @pytest.mark.library
 @pytest.mark.parametrize('name', ['rt-qp-0062', 'rt-qp-0064'])
 def test_library_instance(name):

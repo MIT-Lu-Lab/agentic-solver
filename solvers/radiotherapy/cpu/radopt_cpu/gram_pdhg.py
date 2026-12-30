@@ -37,11 +37,10 @@ the equality-constrained QP of the current pieces is solved in one factorization
 import time
 
 import numpy as np
+import scipy.sparse as sp
 
 from .gram import Cholesky, Remainder, VoxelGram
-from .model import scaling
 from .native import lib, ptr, view
-from .sparse import Rows
 from .split import Split
 from .verify import Gate
 
@@ -56,18 +55,29 @@ BUDGET_TOL = 1e-2            # own residual from which the rows of budget groups
 REFACTOR = 0.05              # refactorize when some log weight has moved by more than this
 
 
+def scaling(A, T, spans):
+    """Dr, Dc of the scaled operator Dr K Dc: square roots of the row and column sums of |K|, Dr uniform within every span of rows (the
+    budget groups)"""
+    r, c = np.empty(T.shape[0]), np.empty(A.shape[1])
+    lib().ra_abs_sums(*A.shape, *A.args(), T.shape[0], *T.args(), ptr(r), ptr(c))
+    Dr, Dc = (1.0 / np.where(x > 0, np.sqrt(x), 1.0) for x in (r, c))
+    for a, b in spans:
+        Dr[a:b] = np.exp(np.log(Dr[a:b]).mean())
+    return Dr, Dc
+
+
 def _prepare(inst):
     """the scaled operator and Hessian of the model"""
     P = inst.model
-    spans = [(g['rows'].start, g['rows'].stop) for g in P['groups']]
+    spans = list(zip((P['budget']['start'] + P['nv']).tolist(), (P['budget']['stop'] + P['nv']).tolist()))
 
     def operator():
         A, T, nr = P['A'], P['T'], P['A'].shape[0]
-        Dr, Dc = scaling(A, T, P['groups'], P['nv'])
-        As, Ts = A.scaled(None, Dc), Rows.of(T).scaled(Dr, np.concatenate([np.ones(nr), Dc]))
+        Dr, Dc = scaling(A, T, spans)
+        As, Ts = A.scaled(None, Dc), T.scaled(Dr, np.concatenate([np.ones(nr), Dc]))
         return Dr, Dc, As, Ts
     Dr, Dc, A, T = inst.memo('gram operator', (P['A'], P['T'], spans), operator)
-    H = inst.memo('gram H', (P['H'], Dc), lambda: Rows.of(P['H']).scaled(Dc, Dc))
+    H = inst.memo('gram H', (P['H'], Dc), lambda: P['H'].scaled(Dc, Dc))
     return P, Dr, Dc, A, T, H
 
 
@@ -116,8 +126,7 @@ class GramPDHG(Split):
     def _column_squares(self):
         """diag(K'K)"""
         one = np.ones(self.m)
-        A2 = Rows(self.A.p, self.A.i, self.A.v ** 2, self.A.shape)
-        d = A2.tdot(self.rest.by_voxel(one))
+        d = self.A.tdot(self.rest.by_voxel(one), squares=True)
         r = self.rest
         on = r.pair_at // self.q == r.pair_at % self.q
         d[r.pair_at[on] % self.q] += (r.pairs @ one)[on]
@@ -126,8 +135,6 @@ class GramPDHG(Split):
             At = self.A.transpose()[0]
             for c, y in zip(r.cols, Y):
                 d[c] += 2.0 * float(At.v[At.p[c]:At.p[c + 1]] @ y[At.i[At.p[c]:At.p[c + 1]]])
-        if r.Kw is not None:
-            d += (r.Kw ** 2).sum(axis=0)
         return d
 
     def vector(self, k):
@@ -180,7 +187,7 @@ class GramPDHG(Split):
     # ---- row weights ----
     def class_weights(self, w, s):
         """the weights of the classes at the prox point of w (the argument of the last dual step, weights s)"""
-        st, om, m, bud, mxg, f = self.w, self.omega, self.m, self.bud, self.mxg, self.tables
+        st, om, m, bud, mxg, spn, f = self.w, self.omega, self.m, self.bud, self.mxg, self.spn, self.tables
         arg, sg = w / (s * self.Dr), s * self.Dr2
         cv = np.empty(m)
         lib().ra_prox(m, *(ptr(a) for a in f[3:9]), ptr(arg), ptr(sg), None, ptr(cv))
@@ -190,6 +197,9 @@ class GramPDHG(Split):
             ovr[bud.idx] = np.where((zb >= bud.cap) | ((vb > bud.t) & (zb <= bud.t)), 2, 0)
         if mxg.ng:                             # a row of a max-type group: an equation when it carries a multiplier
             ovr[mxg.idx] = np.where(np.abs(arg[mxg.idx] - z[mxg.idx]) > 0, 2, 0)
+        if spn.ng:                             # the same for a span; its limit is one while the multiplier is below the weight
+            ovr[spn.idx] = np.where(np.abs(arg[spn.idx] - z[spn.idx]) > 0, 2, 0)
+            ovr[spn.idx[spn.last]] = np.where((self.wd_step > 0) & (self.wd_step < spn.c), 2, 0)
         new, prop = np.empty(m), np.empty(m, np.int8)
         lib().ra_class_weights(m, ptr(cv), ptr(ovr), ptr(self.Dr2), om, int(st['init']), np.log(W_LO), np.log(W_HI), FLIP, W_MAX,
                                ptr(st['seen']), ptr(st['cls']), ptr(st['nflip']), ptr(st['curv']), ptr(new), ptr(prop))
@@ -226,6 +236,8 @@ class GramPDHG(Split):
         fz = L.ra_hinges(len(h[0]), *(ptr(a) for a in h), ptr(z)) + self.P['const']
         if self.mxg.ng:
             fz += float(self.mxg.c @ self.mxg.excess(z[self.mxg.idx]))
+        if self.spn.ng:
+            fz += float(self.spn.c @ self.spn.excess(z[self.spn.idx]))
         quad = 0.5 * float(x @ Hu)
         pobj, dobj = quad + float(self.c0 @ x) + fz, -quad + fz - float(out[2])
         return (rp, rd, abs(pobj - dobj) / (1.0 + max(abs(pobj), abs(dobj)))), pobj
@@ -241,9 +253,16 @@ class GramPDHG(Split):
         clamped = atcap | ((wb > b.t) & (zb <= b.t + eps))
         return atcap, clamped, (wb > b.t) & ~clamped & (b.lam[b.gid] > 0)
 
+    def _span_classes(self, z, w):
+        """rows of the spans at the upper level, at the lower level, and the limits that hold (their multiplier is between 0 and the weight)"""
+        g = self.spn
+        d, limit = g.s * (w - z)[g.idx], np.zeros(len(g.idx), bool)
+        limit[g.last] = True
+        return (d > 0) & ~limit, (d < 0) & ~limit, limit & ((g.th > 0) & (g.th < g.c))[g.gid]
+
     def class_code(self, y, v):
         """the piece of every row at the prox point (0 smooth, 1 pinned, 2 above the threshold of an active budget group, 3
-        at the excess of a max-type group): what a polish depends on"""
+        at the excess of a max-type group or the upper level of a span, 4 at its lower level): what a polish depends on"""
         w = v / self.Dr + y * self.Dr
         z, curv = self.prox(w, True)
         code = (curv < 0.0).astype(np.int8)
@@ -254,13 +273,25 @@ class GramPDHG(Split):
         if g.ng:
             on = g.s * (w[g.idx] - g.b) > g.th[g.gid]
             code[g.idx] = np.where(on, np.where(g.th[g.gid] > 0, 3, 1), 0).astype(np.int8)
+        g = self.spn
+        if g.ng:
+            up, dn, limit = self._span_classes(z, w)
+            code[g.idx] = np.where(up, 3, np.where(dn, 4, np.where(limit, 1, 0))).astype(np.int8)
+            code[g.idx[g.last]] += 2 * (g.th == g.c).astype(np.int8)
         return code
+
+    def rows(self, idx):
+        """the rows idx of the scaled K"""
+        T, nr = self.T.scipy()[idx], self.A.shape[0]
+        V, U = T[:, :nr].tocsc(), T[:, nr:]
+        used = np.flatnonzero(np.diff(V.indptr))
+        return V[:, used] @ self.A.select(rows=used).scipy() + U
 
     def polish(self, u, y, v):
         """the solution of the equality-constrained QP of the pieces at the prox point of (u, y, v), as a point (u, y, v),
         and the number of rows whose multiplier then leaves its piece (-1: the pieces are inconsistent)"""
         m, q, nv, no, nb = self.m, self.q, self.nv, self.no, self.nb
-        Dr, Dc, Dr2, bud, mxg = self.Dr, self.Dc, self.Dr2, self.bud, self.mxg
+        Dr, Dc, Dr2, bud, mxg, spn = self.Dr, self.Dc, self.Dr2, self.bud, self.mxg, self.spn
         w = v / Dr + y * Dr
         z, curv = self.prox(w, True)
         yh = w - z
@@ -278,24 +309,39 @@ class GramPDHG(Split):
                     cc = (gid == k) & cap
                     d = bud.L[k] + float((vol[sel] * t[sel]).sum()) - float((vol[cc] * (capv[cc] - t[cc])).sum())
                     groups.append((k, idx[sel], vol[sel], d))
-        # rows of a max-type group with a positive excess th: those above it sit at s_i (r_i - b_i) = ex_g, a new unknown
-        # with cost c_g; in a group at zero excess the rows at s_i (r_i - b_i) = 0 are pinned
-        maxed = np.zeros(m, bool)
-        A_idx = A_g = np.zeros(0, np.int64); A_s = A_b = c_A = ex = np.zeros(0); nA = 0
+        # the rows A_idx sit at levels that are unknowns ex with the costs c_A,  r = A_b + N ex:  parts (A_idx, A_b, N, c_A, ex)
+        none = np.zeros(0)
+        moving = [(none.astype(int), none, sp.csr_matrix((0, 0)), none, none)]
+        # rows of a max-type group with a positive excess th: those above it sit at s_i (r_i - b_i) = ex_g with cost c_g; in a group at
+        # zero excess the rows at s_i (r_i - b_i) = 0 are pinned
         if mxg.ng:
             th = mxg.th
             on = mxg.s * (w[mxg.idx] - mxg.b) > th[mxg.gid]
-            active = (th > 0)
-            act = on & np.asarray(active)[mxg.gid]
+            active = th[:mxg.ng] > 0
+            act = on & active[mxg.gid]
             S[mxg.idx] = np.where(on, 0.0, S[mxg.idx]); G[mxg.idx] = np.where(on, 0.0, G[mxg.idx])
             pin[mxg.idx] = pin[mxg.idx] | (on & ~act)
-            maxed[mxg.idx] = act
-            gl = np.where(active)[0]; nA = len(gl)
-            if nA:
-                pos = -np.ones(mxg.ng, np.int64); pos[gl] = np.arange(nA)
-                A_idx, A_s, A_b = mxg.idx[act], mxg.s[act], mxg.b[act]
-                A_g = np.asarray(pos[(mxg.gid)[(act)]])
-                c_A, ex = mxg.c[np.asarray(gl)], th[np.asarray(gl)].copy()
+            N = sp.csr_matrix((1.0 / mxg.s[act], (np.arange(act.sum()), mxg.gid[act])), shape=(int(act.sum()), mxg.ng))
+            moving.append((mxg.idx[act], mxg.b[act], N[:, np.flatnonzero(active)], mxg.c[active], th[active]))
+        # rows of a span with a positive multiplier th: the upper ones sit at the level hi, the lower ones at lo; the limit is hi - lo
+        # when th is below the weight c, else hi has the cost c and lo the cost -c.  A level at its bound does not move.
+        if spn.ng:
+            hi, lo, _ = spn.levels(z[spn.idx])
+            up, dn, limit = self._span_classes(z, w)
+            on, full = spn.th > 0, np.where(spn.th == spn.c, spn.c, 0.0)
+            if (on & (hi <= lo)).any():
+                raise np.linalg.LinAlgError('all members of a span are equal')
+            S[spn.idx] = 0.0; G[spn.idx] = 0.0
+            G[spn.idx[spn.last]] = -full * spn.s[spn.last]
+            at = np.flatnonzero(up | dn | limit)
+            sgn = np.stack([up | limit, np.where(limit, -1.0, dn)])[:, at] / spn.s[at]           # r = b + sgn_0 hi + sgn_1 lo
+            k, g, x = np.arange(len(at)), spn.gid[at], np.concatenate([hi, lo])
+            free = np.tile(on, 2) & (abs(x - np.concatenate([spn.least, spn.most])) > 1e-12 * (1.0 + abs(x)))
+            N = sp.csr_matrix((sgn.ravel(), (np.tile(k, 2), np.concatenate([g, g + spn.ng]))), shape=(len(at), 2 * spn.ng))
+            moving.append((spn.idx[at], spn.b[at] + N @ np.where(free, 0.0, x), N[:, np.flatnonzero(free)], np.concatenate([full, -full])[free], x[free]))
+        A_idx, A_b, c_A, ex = (np.concatenate([e[k] for e in moving]) for k in (0, 1, 3, 4))
+        N = sp.block_diag([e[2] for e in moving], format='csr'); Nt = N.T.tocsr(); nA = N.shape[1]
+        maxed = np.zeros(m, bool); maxed[A_idx] = True
         pinb = pin[nv + no:]
         jb = self.bcol[pinb]
         fixed = np.zeros(q, bool); fixed[jb] = True
@@ -315,12 +361,10 @@ class GramPDHG(Split):
         for k, a in enumerate(a_list):
             lib().ra_dense_rows(q, 1, ptr(a), ptr(np.array([float(rho_g[k])])), ptr(M))
         Me = np.zeros((nF + nA, nF + nA))
-        Me[:nF, :nF] = M[np.ix_(F, F)]; del M
-        for k in range(nA):
-            sel = A_g == k
-            e = np.zeros(m); e[A_idx[sel]] = (rho_A[sel] / A_s[sel]) / Dr[A_idx[sel]]
-            Me[:nF, nF + k] = -self.Kt(e)[F]                 # row j of the array is column j of the matrix
-            Me[nF + k, nF + k] = float((rho_A[sel] / (A_s[sel] * A_s[sel])).sum())
+        Me[:nF, :nF] = M[np.ix_(F, F)]; del M                # row j of the array is column j of the matrix
+        if nA:
+            Me[:nF, nF:] = -(self.rows(A_idx).T @ sp.diags(rho_A / Dr[A_idx]) @ N).toarray()[F]
+            Me[nF:, nF:] = (Nt @ sp.diags(rho_A) @ N).toarray()
         d = np.arange(nF + nA)
         Me[d, d] += 1e-12 * float(np.diagonal(Me).max())
         solve = Cholesky(nF + nA)
@@ -333,10 +377,10 @@ class GramPDHG(Split):
             return e / Dr
 
         def excess_t(na):
-            return -np.bincount(A_g, weights=na / A_s, minlength=nA) if nA else np.zeros(0)
+            return -(Nt @ na)
 
         def lhs(r, x, ex):
-            return r[Pr], r[A_idx] - ex[A_g] / A_s, np.stack([a @ x for a in a_list]) if ng else np.zeros(0)
+            return r[Pr], r[A_idx] - N @ ex, np.stack([a @ x for a in a_list]) if ng else np.zeros(0)
         amax = lambda a: float(abs(a).max()) if a.size else 0.0
         u = u.copy(); u[jb] = z[nv + no:][pinb] / Dc[jb]
         nr, na, ngv = yh[Pr].copy(), yh[A_idx].copy(), np.asarray([float(bud.lam[k]) for k, _, _, _ in groups])

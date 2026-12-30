@@ -65,6 +65,14 @@ __global__ void g_scatter(int nu, int q, const int* U, const double* T, double* 
     S[(long long)U[a] * q + U[b]] += T[a * nu + b];
 }
 
+/* the lower triangle (by rows) from the upper one */
+__global__ void g_mirror(int q, double* S) {
+    long long t = THREAD;
+    if (t >= (long long)q * q) return;
+    long long i = t / q, j = t % q;
+    if (j > i) S[j * q + i] = S[t];
+}
+
 typedef struct { long long nnz; const int *rowidx, *col; const long long* rowptr; const double* val; } rows_t;
 typedef struct { int first, n, nu; const int* U; const double* D; } cluster_t;      /* U NULL: D has all q columns */
 typedef struct {
@@ -147,4 +155,5 @@ void gr_add(void* v, const double* w, double* S, double* R, double* T) {
     free(np);
     CK(cudaGetLastError());
 }
+void gr_mirror(int q, double* S) { g_mirror<<<GRID((long long)q * q), TPB>>>(q, S); CK(cudaGetLastError()); }
 }

@@ -27,6 +27,8 @@ from pathlib import Path
 import cupy as cp
 import numpy as np
 
+from .native import lib, ptr
+
 STAGE = 1 << 27                                   # bytes of a page-locked buffer
 _P, _Z = ctypes.c_void_p, ctypes.c_size_t
 _LIB, _STAGE = None, []
@@ -62,12 +64,19 @@ def available():
     return _library() is not None
 
 
-_ELEMENT = {k: cp.ElementwiseKernel('int64 e, raw uint8 b, int64 cs, int64 stride', '%s y' % t, '''
-    const unsigned char* p = &b[e / cs * stride + e %% cs];
-    y = 0; for (int s = 0; s < %d; ++s) y |= (unsigned long long)p[s * cs] << (8 * s);''' % k, 'radopt_unshuffle%d' % k)
-    for k, t in ((8, 'uint64'), (4, 'uint32'))}      # byte s of the elements of a chunk lies at s * cs
-# the second sum of Adler-32 over a chunk of n bytes d_i, without its constant: sum (n - i) d_i
-_ADLER = cp.ReductionKernel('uint8 d, int64 e, int64 n', 'uint64 s', '(unsigned long long)(n - e) * d', 'a + b', 's = a', '0', 'radopt_adler_b')
+def unshuffled(raw, n, cs, stride, dt):
+    """the n elements of type dt of chunks of cs elements, stride bytes apart, with the shuffle filter undone"""
+    out = cp.empty(n, dt)
+    lib().in_unshuffle(n, dt.itemsize, cs, stride, ptr(raw), ptr(out))
+    return out
+
+
+def checksums(raw, k, full, stride):
+    """the Adler-32 checksums of k chunks of `full` bytes"""
+    sums = cp.empty((k, 2), cp.uint64)
+    lib().in_sums(k, full, stride, ptr(raw), ptr(sums))
+    a, b = cp.asnumpy(sums).T
+    return ((full + b) % 65521 << 16 | (1 + a) % 65521).astype(np.uint32)
 
 
 def read(chunks, n, cs, dt, fd, pool):
@@ -76,7 +85,7 @@ def read(chunks, n, cs, dt, fd, pool):
     L = _library()
     chunks = sorted(chunks)
     isz, k = dt.itemsize, len(chunks)
-    if L is None or isz not in _ELEMENT or any(c[1] for c in chunks) or [c[0] for c in chunks] != list(range(0, n, cs)):
+    if L is None or isz not in (4, 8) or any(c[1] for c in chunks) or [c[0] for c in chunks] != list(range(0, n, cs)):
         return None
     pos, size = np.array([c[2] for c in chunks]), np.array([c[3] for c in chunks])
     start = np.concatenate([[0], np.cumsum((size + 6 + 7) // 8 * 8)])          # a chunk starts 6 bytes in: its deflate data is aligned
@@ -125,9 +134,6 @@ def read(chunks, n, cs, dt, fd, pool):
     if bool(state.any()) or not bool((got == full).all()):
         raise IOError('a chunk could not be inflated')
     del comp, work
-    a = raw.reshape(k, stride)[:, :full]
-    s1 = (1 + a.sum(axis=1, dtype=cp.uint64)) % 65521
-    s2 = (full + _ADLER(a, cp.arange(full), full, axis=1)) % 65521
-    if not np.array_equal(cp.asnumpy(s2 << 16 | s1).astype(np.uint32), ends[:, 2:].copy().view('>u4').ravel()):
+    if not np.array_equal(checksums(raw, k, full, stride), ends[:, 2:].copy().view('>u4').ravel()):
         raise IOError('a chunk has a wrong checksum')
-    return _ELEMENT[isz](cp.arange(n), raw, cs, stride).view(dt)
+    return unshuffled(raw, n, cs, stride, dt)

@@ -16,7 +16,7 @@ Average speedups are geometric means. Each web page describes the problem, the b
 | Problem | Result | Code | Web page |
 |---|---|---|---|
 | Portfolio optimization | 2,729× faster than MOSEK for ten periods | [portfolio](solvers/portfolio) | [results](https://mit-lu-lab.github.io/agentic-solver/portfolio.html) |
-| Radiation therapy planning | 72× faster than CuClarabel, both on one H100 GPU | [radiotherapy](solvers/radiotherapy) | [results](https://mit-lu-lab.github.io/agentic-solver/cancer.html) |
+| Radiation therapy planning | 108× faster than CuClarabel, both on one H100 GPU | [radiotherapy](solvers/radiotherapy) | [results](https://mit-lu-lab.github.io/agentic-solver/cancer.html) |
 | Traffic assignment | 71× faster than open-TNM, the fastest of nine alternatives on average | [traffic](solvers/traffic) | [results](https://mit-lu-lab.github.io/agentic-solver/traffic.html) |
 | Unit commitment | 73× faster than Gurobi | [unit-commitment](solvers/unit-commitment) | [results](https://mit-lu-lab.github.io/agentic-solver/uc.html) |
 | AC optimal power flow | 47× faster than MadNLP | [acopf](solvers/acopf) | [results](https://mit-lu-lab.github.io/agentic-solver/acopf.html) |

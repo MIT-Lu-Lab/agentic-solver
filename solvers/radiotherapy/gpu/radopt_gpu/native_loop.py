@@ -12,92 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""The iteration as native code (native/loop.cu), called through ctypes, with the Cholesky factorization and the solves.
-
-The library works on device arrays owned by CuPy; it is built with nvcc on first use, for the GPU at hand, into the
-directory RADOPT_GPU_BUILD (default: ~/.cache/radopt_gpu).
-"""
+"""The iteration as native code (native/loop.cu) on device arrays, with the Cholesky factorization and the solves."""
 import ctypes
-import hashlib
-import os
-import subprocess
-from pathlib import Path
 
 import cupy as cp
 import numpy as np
 
-_SRC = Path(__file__).resolve().parent / 'native'
-_LIB = None
-
-
-def _build():
-    """path of the shared library, compiled if the one for these sources and this GPU does not exist yet"""
-    files = [_SRC / 'loop.cu', _SRC / 'gram.cu', _SRC / 'dual_step.inc']
-    arch = cp.cuda.Device().compute_capability
-    tag = hashlib.sha256(b''.join(f.read_bytes() for f in files)).hexdigest()[:12]
-    out = Path(os.environ.get('RADOPT_GPU_BUILD') or Path.home() / '.cache' / 'radopt_gpu')
-    lib = out / ('libloop_sm%s_%s.so' % (arch, tag))
-    if not lib.exists():
-        out.mkdir(parents=True, exist_ok=True)
-        tmp = out / ('%s.%d.tmp' % (lib.name, os.getpid()))
-        cmd = [os.environ.get('NVCC', 'nvcc'), '-O3', '-arch=sm_%s' % arch, '-shared', '-Xcompiler', '-fPIC', '-o', str(tmp), *(str(f) for f in files[:2]),
-               '-lcublas', '-lcusparse', '-lcusolver']
-        try:
-            r = subprocess.run(cmd, capture_output=True, text=True)
-        except FileNotFoundError:
-            raise RuntimeError('nvcc was not found: put the CUDA toolkit on PATH or set NVCC') from None
-        if r.returncode:
-            raise RuntimeError('the native library did not compile:\n' + ' '.join(cmd) + '\n' + r.stderr[-4000:])
-        os.replace(tmp, lib)
-    return lib
-
-
-def _lib():
-    global _LIB
-    if _LIB is not None:
-        return _LIB
-    L = ctypes.CDLL(str(_build()))
-    P, I, D, LL = ctypes.c_void_p, ctypes.c_int, ctypes.c_double, ctypes.c_longlong
-    sig = dict(
-        ml_create=(P, [I, I, I, D, D]),
-        ml_matrix=(None, [P, I, I, I, LL, P, P, P]),
-        ml_vectors=(None, [P, P, P, P]),
-        ml_out=(None, [P, P, P, P, P, P]),
-        ml_set=(None, [P, I, I, LL, P, P, P, P, P]),
-        ml_budget=(None, [P, I, P, P, P, P, P, P, P, P, I, P, P, P, P, P]),
-        ml_maxg=(None, [P, I, P, P, P, P, P, P, P, I, P, P, P, P, P]),
-        ml_finish=(None, [P]),
-        ml_weights=(None, [P, P, P, P, P]),
-        ml_budget_shift=(None, [P, P]),
-        ml_point=(None, [P, P, P, P]),
-        ml_step=(None, [P]),
-        ml_anderson=(None, [P]),
-        ml_kkt_setup=(None, [P, LL, P, P, P, P, P, P, P, P, P, LL, P, P, P, P, P, P, P, P]),
-        ml_kkt=(None, [P, ctypes.POINTER(D)]),
-        ml_spmv_mode=(None, [P, I, I]),
-        ml_factor=(I, [P, P, I, I]),
-        ml_round32=(None, [P]),
-        ml_factored=(None, [P, I, LL, P, P, P, P, P, P, P, P, P, P, P, P, I, P, I, P]),
-        ml_spmv_tune=(I, [P, I, I]),
-        ml_fact_tune=(I, [P, I]),
-        ml_fact_use=(None, [P, I]),
-        ml_fact_bench=(None, [P, I, ctypes.POINTER(D)]),
-        gr_new=(P, [I, I, P, P, I, P, P, P, P, P, P, P]),
-        gr_free=(None, [P]),
-        gr_add=(None, [P, P, P, P, P]),
-        ml_solve=(None, [P, P, P]),
-        ml_counts=(None, [P, ctypes.POINTER(LL), ctypes.POINTER(LL)]),
-        ml_destroy=(None, [P]),
-    )
-    for name, (res, args) in sig.items():
-        f = getattr(L, name); f.restype, f.argtypes = res, args
-    _LIB = L
-    return L
-
-
-def _p(a):
-    return None if a is None else a.data.ptr
-
+from .native import lib, ptr
 
 BE = 256                         # rows per block of the group kernels, as in dual_step.inc
 
@@ -113,149 +34,157 @@ def block_table(ptr):
     return int(k0.size), cp.asarray(k0), cp.asarray(k1), cp.asarray(bg), cp.asarray(np.array(gp, np.int64)), cp.zeros(2 * max(1, k0.size))
 
 
-class DualStep:
-    """the data of the dual half of a step: the row functions sets = [(offset, PWQ)] covering all rows, and the groups
-    (their rows are written last); the multipliers of the groups stay on the device as starting points"""
+class Budget:
+    """The groups {r <= cap, sum vol (r - t)_+ <= L} of rows of K: g as the model gives them (Structure.model), the rows shifted by offset"""
 
-    def __init__(self, sets, bud, mxg, Drg, Dr2):
-        self.sets = [(o, f) for o, f in sets if f.n]
-        self.Drg, self.Dr2 = Drg, Dr2
-        self.bud = self.mxg = None
-        f64, i64 = cp.float64, cp.int64
-        if bud.ng:
-            self.bud = (bud.ng, bud.ptr.astype(i64), bud.idx.astype(i64), bud.vol.astype(f64), bud.t.astype(f64), bud.cap.astype(f64), bud.L.astype(f64),
-                        cp.zeros(bud.ng), cp.zeros(bud.ng, cp.int32))
-            self.bud_blk = block_table(self.bud[1])
-        if mxg.ng:
-            self.mxg = (mxg.ng, mxg.ptr.astype(i64), mxg.idx.astype(i64), mxg.s.astype(f64), mxg.b.astype(f64), mxg.c.astype(f64),
-                        cp.zeros(mxg.ng), cp.zeros(mxg.ng, cp.int32))
-            self.mxg_blk = block_table(self.mxg[1])
+    def __init__(self, g, offset):
+        size = np.diff(g['ptr'])
+        self.ng = len(size)
+        gid = np.repeat(np.arange(self.ng), size)
+        idx = np.arange(len(gid)) + (g['start'] + offset - g['ptr'][:-1])[gid]
+        self.ptr, self.gid, self.idx = (cp.asarray(a) for a in (g['ptr'], gid, idx))
+        self.vol, self.t, self.cap, self.L = (cp.asarray(a) for a in (g['vol'], g['t'][gid], g['cap'][gid], g['L']))
+        self.lam = cp.zeros(max(self.ng, 1))        # the multipliers of the last prox
+
+
+class MaxGroup:
+    """The groups with the function c max(0, max_i s_i (r_i - b_i))"""
+
+    def __init__(self, g):
+        self.ng, self.var = len(g['c']), cp.asarray(g['var'])
+        self.ptr, self.idx, self.s, self.b, self.c = (cp.asarray(g[k]) for k in ('ptr', 'idx', 's', 'b', 'c'))
+        self.gid = cp.asarray(np.repeat(np.arange(self.ng), np.diff(g['ptr'])))
+        self.th = cp.zeros(max(self.ng, 1))
+
+    def excess(self, r):
+        """the slack value max(0, max_i s_i (r_i - b_i)) of every group"""
+        e = cp.zeros(self.ng)
+        lib().ra_scatter_max(self.gid.size, ptr(self.gid), ptr(cp.ascontiguousarray(self.s * (r - self.b))), ptr(e))
+        return e
+
+
+class Span:
+    """The groups with the function c max(0, max(least, max_i e_i) - min(most, min_i e_i) - l), e = s (r - b), l the last e of the group"""
+
+    def __init__(self, g, offset):
+        size, end = np.diff(g['ptr']), g['ptr'][1:] - 1
+        self.ng = len(size)
+        gid = np.repeat(np.arange(self.ng), size)
+        idx = np.arange(len(gid)) + (g['start'] + offset - g['ptr'][:-1])[gid]
+        self.ptr, self.gid, self.idx, self.last = (cp.asarray(a) for a in (g['ptr'], gid, idx, end))
+        self.s, self.b, self.c, self.least, self.most = (cp.asarray(g[k]) for k in ('s', 'b', 'c', 'least', 'most'))
+        self.th = cp.zeros(max(self.ng, 1))
+
+    def levels(self, r):
+        """(the largest e, the smallest, the limit l) of every group"""
+        e = self.s * (r - self.b)
+        l, hi, lo = e[self.last], self.least.copy(), -self.most
+        e[self.last] = e[self.ptr[:-1]]
+        lib().ra_scatter_max(e.size, ptr(self.gid), ptr(e), ptr(hi))
+        lib().ra_scatter_max(e.size, ptr(self.gid), ptr(-e), ptr(lo))
+        return hi, -lo, l
 
 
 class Loop:
-    def __init__(self, Kg, Ktg, Hg, cg, dual, aa, rho, aa_safe, tuned=None):
-        """Kg, Ktg, Hg: CSR on the device; dual: the DualStep of the problem (its group multipliers are shared)"""
-        L = self.L = _lib()
-        self.tuned = {} if tuned is None else tuned        # which kernel each product uses, kept by the caller for later loops
-        m, q = Kg.shape
-        self.m, self.q = m, q
-        self.keep = [Kg, Ktg, Hg, cg, dual]
-        self.h = L.ml_create(q, m, aa, rho, aa_safe)
-        for which, M in enumerate((Kg, Ktg, Hg)):
-            assert M.format == 'csr' and M.dtype == np.float64 and M.indices.dtype == np.int32 and M.indptr.dtype == np.int32 and M.has_canonical_format
-            L.ml_matrix(self.h, which, M.shape[0], M.shape[1], M.nnz, _p(M.indptr), _p(M.indices), _p(M.data))
-        L.ml_vectors(self.h, _p(cg), None, None)
-        self.ut, self.yt, self.vt, self.w, self.z = cp.zeros(q), cp.zeros(m), cp.zeros(m), cp.zeros(m), cp.zeros(m)
-        L.ml_out(self.h, _p(self.ut), _p(self.yt), _p(self.vt), _p(self.w), _p(self.z))
-        for o, f in dual.sets:
-            arrs = [cp.ascontiguousarray(a, dtype=cp.float64) for a in (f.B, f.G, f.S, f.lo, f.hi)]
-            assert all(a is b for a, b in zip(arrs, (f.B, f.G, f.S, f.lo, f.hi)))
-            L.ml_set(self.h, f.n, f.K, o, *[_p(a) for a in arrs])
-        if dual.bud is not None:
-            ng, ptr, idx, vol, t, cap, Lb, lam, nit = dual.bud
-            L.ml_budget(self.h, ng, *[_p(a) for a in (ptr, idx, vol, t, cap, Lb, lam, nit)], dual.bud_blk[0], *[_p(a) for a in dual.bud_blk[1:]])
-        if dual.mxg is not None:
-            ng, ptr, idx, sg, b, c, th, nit = dual.mxg
-            L.ml_maxg(self.h, ng, *[_p(a) for a in (ptr, idx, sg, b, c, th, nit)], dual.mxg_blk[0], *[_p(a) for a in dual.mxg_blk[1:]])
-        L.ml_finish(self.h)
-        for which, M in enumerate((Kg, Ktg, Hg)):       # after the work buffer of the library products exists
-            self.spmv_choose(which, M.nnz)
-        self.Drg, self.Dr2 = dual.Drg, dual.Dr2
+    """K, Kt, H: the scaled matrices, H0: H itself; c, c0: the scaled and the given linear term; f: the row functions of the model;
+    memory, rho: Anderson acceleration and over-relaxation; tuned: a dict of the caller that keeps the measured choice of kernels"""
 
-    def kkt_setup(self, H0g, Dcg, Drg, c0, sets, bud, mxg):
-        """the data of the check; sets: [(offset, PWQ, counts in the objective)] covering all rows"""
-        m = self.m
-        assert H0g.format == 'csr' and H0g.indices.dtype == np.int32 and H0g.has_canonical_format
-        quad = cp.zeros(m); rows, sgn, t, a, b = [], [], [], [], []
-        for o, f, counts in sets:
-            if not (f.n and counts):
-                continue
-            row_, sgn_, t_, a_, b_ = f.hinges
-            rows.append(row_.astype(cp.int64) + o); sgn.append(sgn_.astype(cp.float64)); t.append(t_.astype(cp.float64))
-            a.append(a_.astype(cp.float64)); b.append(b_.astype(cp.float64))
-        cat = lambda xs, dt: cp.ascontiguousarray(cp.concatenate(xs)) if xs else cp.zeros(0, dt)
-        hinge = (cat(rows, cp.int64), cat(sgn, cp.float64), cat(t, cp.float64), cat(a, cp.float64), cat(b, cp.float64))
-        ng = max(bud.ng if bud.ng else 0, mxg.ng if mxg.ng else 0, 1)
-        self.kk = (H0g, Dcg, Drg, c0, quad, cp.zeros(m), cp.ones(m), hinge, cp.zeros(ng), cp.zeros(ng), cp.zeros(ng, cp.int32))
-        self.L.ml_kkt_setup(self.h, H0g.nnz, _p(H0g.indptr), _p(H0g.indices), _p(H0g.data), _p(Dcg), _p(Drg), _p(c0), _p(quad), _p(self.kk[5]),
-                            _p(self.kk[6]), int(hinge[0].size), *[_p(x) for x in hinge], _p(self.kk[8]), _p(self.kk[9]), _p(self.kk[10]))
-        self.kout = (ctypes.c_double * 9)()
+    def __init__(self, K, Kt, H, H0, c, c0, Dr, Dc, f, bud, mxg, spn, memory, rho, tuned):
+        L = lib()
+        self.tuned = tuned
+        m, q = K.shape
+        self.m, self.q, self.Dr, self.Dr2, self.bud, self.mxg, self.spn = m, q, Dr, Dr * Dr, bud, mxg, spn
+        self.h = L.ml_create(q, m, memory, rho, 1.0)
+        for which, M in enumerate((K, Kt, H)):
+            L.ml_matrix(self.h, which, *M.shape, M.nnz, ptr(M.indptr), ptr(M.indices), ptr(M.data))
+        self.tables = [cp.asarray(f[k]) for k in ('ptr', 't', 'G', 'S', 'lo', 'hi')]
+        L.ml_functions(self.h, ptr(c), *(ptr(a) for a in self.tables))
+        self.ut, self.yt, self.vt, self.w, self.z = cp.zeros(q), cp.zeros(m), cp.zeros(m), cp.zeros(m), cp.zeros(m)      # the last step
+        L.ml_out(self.h, *(ptr(a) for a in (self.ut, self.yt, self.vt, self.w, self.z)))
+        self.keep = [K, Kt, H, H0, c, c0, Dc]
+        for g, data, setup in ((bud, 'idx vol t cap L', L.ml_budget), (mxg, 'idx s b c', L.ml_maxg)):
+            if g.ng:
+                blocks = block_table(g.ptr)
+                a = [g.ptr, *(getattr(g, k) for k in data.split()), cp.zeros(g.ng), cp.zeros(g.ng, cp.int32)]      # with the multipliers of the steps
+                setup(self.h, g.ng, *(ptr(x) for x in a), blocks[0], *(ptr(x) for x in blocks[1:]))
+                self.keep += a + list(blocks[1:])
+        if spn.ng:
+            self.span_th = cp.zeros(spn.ng)                  # the multipliers of the steps
+            L.ml_span(self.h, spn.ng, *(ptr(a) for a in (spn.ptr, spn.idx, spn.s, spn.b, spn.c, spn.least, spn.most, self.span_th)))
+        L.ml_finish(self.h)
+        for which, M in enumerate((K, Kt, H)):          # after the work buffer of the library products exists
+            self.choose(which, M.nnz)
+        self.nnz = K.nnz
+        hinges = [cp.asarray(a) for a in f['hinges']]
+        lam, th, count = bud.lam, mxg.th, cp.zeros(max(bud.ng, mxg.ng, 1), cp.int32)
+        self.keep += [hinges, count]
+        L.ml_kkt_setup(self.h, H0.nnz, *(ptr(a) for a in (H0.indptr, H0.indices, H0.data, Dc, Dr, c0)), hinges[0].size, *(ptr(a) for a in hinges),
+                       ptr(lam), ptr(th), ptr(spn.th), ptr(count))
+        self.out = (ctypes.c_double * 9)()
+
+    def __del__(self):
+        if getattr(self, 'h', None):
+            lib().ml_destroy(self.h); self.h = None
+
+    def choose(self, which, nnz):
+        """the product of a matrix: the fastest of the library routine and two kernels, as measured here"""
+        if which in self.tuned:
+            lib().ml_spmv_mode(self.h, which, self.tuned[which])
+        else:
+            self.tuned[which] = lib().ml_spmv_tune(self.h, which, 8 if nnz < 2e7 else 4)
+
+    def factored(self, A, At, T, Tt):
+        """products with K and K' through K = T [A; I] from here on, where that is faster"""
+        L, nr = lib(), A.shape[0]
+        long = [cp.flatnonzero(cp.diff(M.indptr) > 32).astype(cp.int32) for M in (T, Tt)]     # TLONG of the kernels
+        self.keep += [A, At, T, Tt, *long]
+        L.ml_factored(self.h, nr, A.nnz, *(ptr(a) for M in (A, At, T, Tt) for a in (M.indptr, M.indices, M.data)), long[0].size, ptr(long[0]), long[1].size, ptr(long[1]))
+        for which, M in ((3, A), (4, At)):
+            self.choose(which, M.nnz)
+        if 'factored' in self.tuned:
+            L.ml_fact_use(self.h, self.tuned['factored'])
+            return
+        self.tuned['factored'] = L.ml_fact_tune(self.h, 8 if self.nnz < 2e7 else 4)
+        err = (ctypes.c_double * 6)()
+        L.ml_fact_bench(self.h, 1, err)
+        assert max(err[4], err[5]) < 1e-10, 'the factored products disagree with K'
 
     def kkt(self):
         """max |g|, max |K'yh|, max |H u|, max |r - z|, max |r|, u'H u, c'u, yh'z, f(z) at the last step"""
-        self.L.ml_kkt(self.h, self.kout)
-        return tuple(self.kout)
+        lib().ml_kkt(self.h, self.out)
+        return tuple(self.out)
 
-    bud_w = None                             # (rows, volumes) of the budget groups when their rows carry their own weights
-    bud_ref = 1.0                            # the weight the shifts are relative to (the scale omega)
+    def prox(self, w, curvature=False):
+        """argmin f(r) + 1/2 |r - w|^2 in the original row units, and the curvature of f there (-1 at a kink)"""
+        z, cv = cp.empty(self.m), cp.empty(self.m) if curvature else None
+        lib().ml_prox(self.h, ptr(w), ptr(z), ptr(cv))
+        return (z, cv) if curvature else z
 
-    def _bud_shift(self, s):
-        if self.bud_w is not None:
-            idx, vol = self.bud_w
-            self.budget_shift(vol * (self.bud_ref / s[idx]))
+    def product(self, which, x):
+        """K x (0), K' x (1), H x (2) with the scaled matrices"""
+        y = cp.empty(self.m if which == 0 else self.q)
+        lib().ml_product(self.h, which, ptr(cp.ascontiguousarray(x)), ptr(y))
+        return y
 
-    def budget_shift(self, vsh):
-        """the shifts of the budget rows, vol / relative weight of the row (None: the volumes, the Euclidean projection)"""
-        self.vsh = None if vsh is None else cp.ascontiguousarray(vsh, dtype=cp.float64)
-        self.L.ml_budget_shift(self.h, None if self.vsh is None else _p(self.vsh))
-
-    def spmv_choose(self, which, nnz):
-        """the product of a matrix: the fastest of the library routine and two kernels, as measured here"""
-        if which in self.tuned:
-            self.L.ml_spmv_mode(self.h, which, self.tuned[which])
-        else:
-            self.tuned[which] = self.L.ml_spmv_tune(self.h, which, 8 if nnz < 2e7 else 4)
-
-    def factored(self, Acg, Actg, Tg, Ttg):
-        """the products with K and K' through K = T [A_r; I] from here on (factored.py; CSR matrices on the device)"""
-        nr = Acg.shape[0]
-        for M in (Acg, Actg, Tg, Ttg):
-            assert M.format == 'csr' and M.dtype == np.float64 and M.indices.dtype == np.int32 and M.indptr.dtype == np.int32 and M.has_canonical_format
-        assert Acg.shape == (nr, self.q) and Actg.shape == (self.q, nr) and Tg.shape == (self.m, nr + self.q) and Ttg.shape == (nr + self.q, self.m)
-        longs = [cp.ascontiguousarray(cp.where(cp.diff(M.indptr) > 32)[0].astype(cp.int32)) for M in (Tg, Ttg)]     # TLONG of the kernels
-        self.keep += [Acg, Actg, Tg, Ttg] + longs
-        self.L.ml_factored(self.h, nr, Acg.nnz, _p(Acg.indptr), _p(Acg.indices), _p(Acg.data), _p(Actg.indptr), _p(Actg.indices), _p(Actg.data),
-                           _p(Tg.indptr), _p(Tg.indices), _p(Tg.data), _p(Ttg.indptr), _p(Ttg.indices), _p(Ttg.data),
-                           longs[0].size, _p(longs[0]), longs[1].size, _p(longs[1]))
-        for which, M in ((3, Acg), (4, Actg)):
-            self.spmv_choose(which, M.nnz)
-        # K and K' each through the factored form only where that is faster
-        if 'factored' in self.tuned:
-            self.L.ml_fact_use(self.h, self.tuned['factored'])
-            return
-        self.tuned['factored'] = self.L.ml_fact_tune(self.h, 8 if self.keep[0].nnz < 2e7 else 4)
-        err = (ctypes.c_double * 6)()
-        self.L.ml_fact_bench(self.h, 1, err)
-        assert max(err[4], err[5]) < 1e-10, 'the factored products disagree with K'
-
-    def factor(self, s, G, blk=2048, single=4096):
-        """the weights s and S = G (C order, its upper triangle is read); G is overwritten by the factor and the inverses
-        of its diagonal blocks and kept by this object"""
-        assert G.flags.c_contiguous and G.dtype == np.float64 and G.shape == (self.q, self.q)
-        self.wk = (s, s * self.Drg, s * self.Dr2, cp.sqrt(s), G)
-        self._bud_shift(s)
-        self.L.ml_weights(self.h, *[_p(a) for a in self.wk[:4]])
-        info = self.L.ml_factor(self.h, _p(G), blk, single)
+    def factor(self, s, S, om, blk=2048, single=4096):
+        """the weights s and the metric S (C order, its upper triangle is read); S is overwritten by the factor and kept by this
+        object.  The shifts of the budget rows are relative to the scale om of the weights"""
+        L = lib()
+        self.weights = s, s * self.Dr, s * self.Dr2, cp.sqrt(s), S
+        if self.bud.ng:
+            self.shift = self.bud.vol * (om / s[self.bud.idx])
+            L.ml_budget_shift(self.h, ptr(self.shift))
+        L.ml_weights(self.h, *(ptr(a) for a in self.weights[:4]))
+        info = L.ml_factor(self.h, ptr(S), blk, single)
         if info:
             raise np.linalg.LinAlgError('the matrix of the metric is not positive definite (info %d)' % info)
-        self.L.ml_round32(self.h)            # the solves use the factor rounded to single precision
+        L.ml_round32(self.h)                 # the solves use the factor rounded to single precision
 
     def point(self, u, y, v):
-        self.L.ml_point(self.h, _p(u), _p(y), _p(v))
+        lib().ml_point(self.h, ptr(u), ptr(y), ptr(v))
 
     def step(self):
-        self.L.ml_step(self.h)
+        lib().ml_step(self.h)
 
     def anderson(self):
-        self.L.ml_anderson(self.h)
-
-    def counts(self):
-        a, r = ctypes.c_longlong(), ctypes.c_longlong()
-        self.L.ml_counts(self.h, ctypes.byref(a), ctypes.byref(r))
-        return a.value, r.value
-
-    def __del__(self):
-        try:
-            self.L.ml_destroy(self.h)
-        except Exception:
-            pass
+        lib().ml_anderson(self.h)

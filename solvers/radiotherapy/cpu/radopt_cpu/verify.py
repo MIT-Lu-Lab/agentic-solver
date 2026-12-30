@@ -64,13 +64,15 @@ class Checker:
         self.cur_k, self.cur_j, self.cur_coef = f(has[cur]), f(slack_of[has][cur]), f(coef[has][cur])
         mt = np.where(rec['srow'] >= 0)[0]
         self.mt, self.srow, self.side = f(mt), f(rec['srow'][mt]), f(rec['side'][mt])
+        self.levels = rec['levels']
+        self.least, self.most = p.l[rec['levels']['hi']], p.u[rec['levels']['lo']]
         # the rows that sum the slacks of a group
-        groups = s['groups']
-        self.ng = len(groups)
+        g = s['groups']
+        self.ng = len(g['row'])
         if self.ng:
             hrow = -np.ones(self.n, np.int64); hrow[slack_of[has]] = has
-            gid = np.concatenate([np.full(len(g['cols']), k) for k, g in enumerate(groups)])
-            cols = np.concatenate([g['cols'] for g in groups]); vol = np.concatenate([g['coef'] for g in groups])
+            gid = np.repeat(np.arange(self.ng), np.diff(g['ptr']))
+            cols, vol = g['cols'], g['coef']
             hk = hrow[cols]
             ok = hk >= 0                     # else: a slack whose own row was redundant; it stays at its bound
             hk = np.maximum(hk, 0)
@@ -78,35 +80,20 @@ class Checker:
             self.g_id, self.g_cols, self.g_vol, self.g_hk = f(gid), f(cols), f(vol), f(hk)
             self.g_slope, self.g_ok = f(np.where(ok, -coef[hk], 0.0)), f(ok.astype(np.float64))
             self.g_lo, self.g_hi = f(p.l[cols] + 1e-9 * span), f(np.where(np.isfinite(p.u[cols]), p.u[cols] - 1e-9 * span, np.inf))
-            self.g_rows = f(np.array([g['row'] for g in groups], np.int64))
+            self.g_rows = f(g['row'])
 
     # ---- multipliers of the structured rows from those of a solver with one row per voxel ----
     def attach(self, P):
-        """prepares split() for the model P (model.assemble) of the first-order method"""
+        """prepares split() for the model P (Structure.model) of the first-order method"""
         s, f = self.form, np.asarray
-        fact = P
-        vsel, other, Gd = fact['vsel'], fact['other'], fact['Gd']
-        nv, no = P['nv'], P['no']
-        m0 = Gd.shape[0]
-        par = s['par']
-        nd, nu = np.diff(Gd.indptr), np.diff(fact['Gu'].indptr)
-        pv = np.zeros(m0, np.int64); pv[nd == 1] = Gd.indices[np.repeat(nd == 1, nd)]
-        pg = np.ones(m0); pg[nd == 1] = Gd.data[np.repeat(nd == 1, nd)]
-        vpos = -np.ones(s['n_vox'], np.int64); vpos[vsel] = np.arange(nv)
-        inother = np.zeros(m0, bool); inother[other] = True
-        skip = np.zeros(m0, bool)
-        for kind, off, cnt in s['kinds']:
-            if kind == 'bound':
-                skip[off:off + cnt] = True
-        tv = np.where(~inother & ~skip & (nd == 1) & (nu == 0) & (vpos[pv] >= 0))[0]
-        vi = vpos[pv[tv]]
-        o = np.argsort(vi, kind='stable')
-        tv, vi = tv[o], vi[o]
-        g = pg[tv]
+        nv, no, other = P['nv'], P['no'], P['other']
+        par, (start, tv) = s['par'], P['voxel']
+        m0, cnt = len(par['lo']), np.diff(start)
+        start, vi = start[:-1], np.repeat(np.arange(nv), cnt)
+        g = s['gd'][1][tv]
         tu, tl, hi, lo = par['t_up'][tv], par['t_lo'][tv], par['hi'][tv], par['lo'][tv]
         au, bu, al, bl = par['a_up'][tv], par['b_up'][tv], par['a_lo'][tv], par['b_lo'][tv]
         hu = np.isfinite(tu) & ((au > 0) | (bu > 0)); hl = np.isfinite(tl) & ((al > 0) | (bl > 0))
-        start = np.searchsorted(vi, np.arange(nv)); cnt = np.searchsorted(vi, np.arange(nv), side='right') - start
         S = dict(m0=m0, nv=nv, no=no, other=f(other), tv=f(tv), vi=f(vi), g=f(g), hu=f(hu), hl=f(hl), tu=f(np.where(hu, tu, 0.0)), tl=f(np.where(hl, tl, 0.0)),
                  hi=f(hi), lo=f(lo), au=f(au), bu=f(bu), al=f(al), bl=f(bl), start=f(start), cnt=f(cnt),
                  kmax=int(cnt.max()) if len(tv) else 0)
@@ -170,9 +157,20 @@ class Checker:
         x[self.col_of_u] = u
         xc = np.zeros(self.n); xc[self.col_of_u] = u
         v = self.G @ xc - self.h_slack
+        e = self.levels
+        if len(e['row']):                    # the levels of the spans: the largest and the smallest of their members
+            at = e['ptr'][:-1]
+            x[e['hi']] = np.maximum(self.least, np.maximum.reduceat(v[e['up']] / e['co'], at))
+            x[e['lo']] = np.minimum(self.most, np.minimum.reduceat(-v[e['dn']] / e['co'], at))
+            v[e['row']] += e['c'] * (x[e['hi']] - x[e['lo']])
         np.maximum.at(x, self.sj, v[self.has] / -self.scoef)
         y = np.zeros(self.m)
         y[self.mt] = np.maximum(self.side * ys[self.srow], 0.0)
+        if len(e['row']):                    # equal members leave the split of the multiplier between their two rows open
+            i, j = e['up'], e['dn']
+            rest = e['c'] * y[e['row']] - np.add.reduceat(e['co'] * y[i], at)
+            rest = np.where(np.isfinite(self.least), 0.0, np.maximum(rest, 0.0)) / e['co'][at]
+            y[i[at]] += rest; y[j[at]] += rest
         if self.cur_k.size:
             # a slack with its own curvature: s_j >= (|G_ij| y_i - q_j) / Q_jj keeps its bound multiplier nonnegative
             np.maximum.at(x, self.cur_j, (-self.cur_coef * y[self.cur_k] - self.q[self.cur_j]) / self.qd[self.cur_j])
