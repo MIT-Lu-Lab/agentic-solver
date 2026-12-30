@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""A problem with everything the solvers share: the recovered structure, the assembled model and the checker."""
+"""A problem with everything the solves share: the recovered structure, the assembled model and the checker."""
 import copy
 import time
 from dataclasses import dataclass, field
@@ -22,8 +22,7 @@ import numpy as np
 
 from . import loader
 from .memo import Memo
-from .model import assemble
-from .recovery import recover_structure, set_separable
+from .recovery import assemble, recover_structure, set_separable
 from .verify import Checker
 
 
@@ -46,7 +45,7 @@ class Result:
 
     def __repr__(self):
         r = self.residuals
-        return ('Result(%s: objective %.10e, %d iterations, solve %.3f s, set-up %.3f s, primal %.1e, dual %.1e, gap %.1e)' % (
+        return ('Result(%s: objective %.10e, %d iterations, solve %.3f s, setup %.3f s, primal %.1e, dual %.1e, gap %.1e)' % (
             self.status, self.objective, self.iterations, self.solve_time, self.setup_time, r['primal_res'], r['dual_res'], r['gap']))
 
 
@@ -54,7 +53,7 @@ class Instance:
     """problem: a RadOptLIB name ('rt-qp-0062'), the path of an .h5 file, or any object with the attributes Q, q, c, G, h,
     l, u of   minimize 1/2 x'Qx + q'x + c  subject to  G x <= h, l <= x <= u   (Q and G SciPy sparse, Q symmetric)
 
-    reuse=True keeps the intermediate results of the set-up for `update` and repeated solves; it needs more memory."""
+    reuse=True keeps the intermediate results of the setup for `update` and repeated solves; it needs more memory."""
 
     def __init__(self, problem, verbose=False, reuse=False):
         t = time.time()
@@ -100,8 +99,8 @@ class Instance:
 
     @cached_property
     def model(self):
-        """the split form of the first-order method (model.assemble)"""
-        P = assemble(self.form, self.memo)
+        """the split form of the first-order method (Structure.model)"""
+        P = assemble(self.form, self.record, self.memo)
         self.checker.attach(P)
         return P
 

@@ -37,5 +37,5 @@ with open(a.output, 'w', newline='') as f:
                               dual_res='%.2e' % ev['dual_res'], gap='%.2e' % ev['gap'], load_s='%.3f' % inst.load_time, recovery_s='%.3f' % inst.recovery_time,
                               setup_s='%.3f' % r.setup_time, solve_s='%.4f' % r.solve_time, core_variables=inst.stats['q']))
             f.flush()
-            print('%s %-10s accepted %-5s %6d iterations  set-up %.3f s  solve %.3f s' % (name, r.status, bool(ev['ok']), r.iterations, r.setup_time, r.solve_time), flush=True)
+            print('%s %-10s accepted %-5s %6d iterations  setup %.3f s  solve %.3f s' % (name, r.status, bool(ev['ok']), r.iterations, r.setup_time, r.solve_time), flush=True)
         del inst

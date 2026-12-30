@@ -27,7 +27,7 @@ def solve(problem, tol=1e-8, max_iterations=20000, time_limit=3600.0, verbose=Fa
     """Solves a problem to the relative tolerance tol in RadOptLIB's four residuals and returns a Result.
 
     problem         an Instance, or anything Instance accepts: a RadOptLIB name, the path of an .h5 file, a Problem.
-                    Pass an Instance to solve the same problem more than once without repeating the set-up.
+                    Pass an Instance to solve the same problem more than once without repeating the setup.
     warm_start      an earlier Result of the same Instance, for instance before Instance.update"""
     from .gram_pdhg import GramPDHG
     inst = problem if isinstance(problem, Instance) else Instance(problem, verbose=verbose)

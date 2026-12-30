@@ -629,7 +629,7 @@ def cancer(comps):
         more = {r["instance"]: {k: float(v) if v else None for k, v in r.items() if k != "instance"} for r in csv.DictReader(f)}
     order = sorted(more, key=lambda i: more[i]["unknowns"])
     top, middle = order[-1], sorted(order, key=lambda i: main.base[i]["time"])[len(order) // 2]
-    replan.names = {i: f'{more[i]["unknowns"]:,.0f} unknowns' for i in sorted(replan.ours, key=lambda i: replan.ours[i]["wall"])}
+    replan.names = {i: f'{more[i]["unknowns"]:,.0f} unknowns' for i in ("rt-qp-0062", "rt-qp-0112", top)}
     top_best, top_rival = min((r["runs"][top]["time"], r["label"]) for r in main.rivals)
     top_cpu_best, top_cpu_rival = min((r["runs"][top]["time"], r["label"]) for r in cpu.rivals)
     cases = [(label, main.ours[i]["time"], main.base[i]["time"], main.rivals[0]["label"])

@@ -5,8 +5,8 @@ prescribed dose while nearby organs receive as little radiation as possible. It 
 [RadOptLIB](https://github.com/Radiotherapy-Optimization/RadOptLIB), a collection of planning problems for volumetric modulated arc therapy (VMAT)
 drawn from real patient cases.
 
-On all 142 instances of RadOptLIB, the GPU version is on average **72 times faster than CuClarabel** on the same GPU model, and the CPU version
-**63 times faster than Clarabel** on the same CPU model. These are the fastest of the other solvers we tested. Both versions solve every instance to
+On all 142 instances of RadOptLIB, the GPU version is on average **108 times faster than CuClarabel** on the same GPU model, and the CPU version
+**79 times faster than Clarabel** on the same CPU model. These are the fastest of the other solvers we tested. Both versions solve every instance to
 a tolerance of 1e-8.
 
 This solver is part of [Agentic Solver](https://mit-lu-lab.github.io/agentic-solver/). The
@@ -15,13 +15,13 @@ This solver is part of [Agentic Solver](https://mit-lu-lab.github.io/agentic-sol
 ## Method
 
 The solver is a first-order method that is built on one observation: only a few of the unknowns are real decisions. In the largest instance, just
-14,301 of the 264,034 unknowns describe the beams. The others measure how far the dose at a point in the body is from its goal, and they follow
-directly once the beams are known. The solver uses this in three steps:
+12,865 of the 264,034 unknowns describe the beams. Almost all of the others measure how far the dose at a point in the body is from its goal. All of
+them follow directly once the beams are known. The solver uses this in three steps:
 
 1. **Find the structure.** The files do not say what an unknown means. The solver recognizes the unknowns that only measure a penalty from the
    matrices alone, and eliminates them without any approximation.
 2. **Solve the small problem.** What remains is a problem for the beams alone, with one dense matrix that fits into the memory of a single GPU. The
-   first-order method uses this matrix in every step. It tells the method how all goals react to a change of the beams, so that 100 to 820 steps are
+   first-order method uses this matrix in every step. It tells the method how all goals react to a change of the beams, so that 100 to 830 steps are
    enough. Dense matrices are also what GPUs are best at.
 3. **Put everything back.** The solver computes the solution of the original problem, together with a bound that shows how close it is to the best
    one.
@@ -31,15 +31,15 @@ the body, so that it needs only one matrix product with the dose matrix, and lat
 
 ## Getting started
 
-The GPU and the CPU version are separate packages that are called the same way, so you only need to install the one you want. Both need Linux and Python
-3.10 or newer.
+The GPU and the CPU version are separate packages that are called the same way, so you only need to install the one you want. The computations run in
+compiled code, which is CUDA in the GPU version and C and C++ in the CPU version, and Python controls them. Both need Linux and Python 3.10 or newer.
 
 | | GPU version | CPU version |
 |:---|:---|:---|
 | Package | `radopt_gpu` | `radopt_cpu` |
 | Hardware | NVIDIA GPU | x86-64 CPU |
-| Memory | 1 GB of GPU memory for the smallest instances, 40 GB for the largest | 20 GB for the largest instance |
-| Software | CUDA toolkit with `nvcc` on the `PATH` | GCC; Intel MKL is recommended |
+| Memory | 1 GB of GPU memory for the smallest instances, 37 GB for the largest | 22 GB for the largest |
+| Software | CUDA toolkit with `nvcc` on the `PATH` | `gcc` and `g++`; Intel MKL is recommended |
 
 ```bash
 git clone https://github.com/MIT-Lu-Lab/agentic-solver.git
@@ -108,42 +108,42 @@ If the GPU runs out of memory, the program ends with a message that says how muc
 
 **Instances.** All 142 instances of RadOptLIB. We developed the solver on this benchmark.
 
-**Setup.** The GPU solvers ran on an NVIDIA H100 with 80 GB of memory, the CPU solvers on 32 cores of AMD EPYC 7513 processors, all with a tolerance
-of 1e-8 and a time limit of one hour. Our solver used the same settings for every instance. Our times include finding the structure and all setup, but
-not reading the file. They are medians of three runs. The other solvers ran once, and their times include their setup, except for HPR-QP and PDHCG,
-which do not report it.
+**Setup.** The GPU solvers ran on an NVIDIA H100 with 80 GB of memory, the CPU solvers on an AMD EPYC 7513 processor with 32 cores, all with a
+tolerance of 1e-8 and a time limit of one hour. Every run on a CPU had a whole processor to itself. Our solver used the same settings for every
+instance. Our times include finding the structure and all setup, but not reading the file. They are medians of three runs. The other solvers ran once,
+and their times include their setup, except for HPR-QP and PDHCG, which do not report it.
 
 **Speed.** Geometric means over all instances. An instance that was not solved counts as one hour.
 
 | GPU solver | Time | Our speedup | Solved |
 |:---|---:|---:|---:|
-| **Our solver** | **0.79 s** | | **142** |
-| CuClarabel | 57.4 s | 72× | 142 |
-| SCS | 111 s | 141× | 122 |
-| HPR-QP | 174 s | 220× | 123 |
-| PDHCG | 302 s | 382× | 109 |
+| **Our solver** | **0.53 s** | | **142** |
+| CuClarabel | 57.4 s | 108× | 142 |
+| SCS | 111 s | 209× | 122 |
+| HPR-QP | 174 s | 326× | 123 |
+| PDHCG | 302 s | 567× | 109 |
 
 | CPU solver | Time | Our speedup | Solved |
 |:---|---:|---:|---:|
-| **Our solver** | **5.17 s** | | **142** |
-| Clarabel | 324 s | 63× | 141 |
-| SCS | 387 s | 75× | 92 |
-| Gurobi | 698 s | 135× | 60 |
-| Warm-IP | 1,258 s | 243× | 50 |
+| **Our solver** | **4.12 s** | | **142** |
+| Clarabel | 324 s | 79× | 141 |
+| SCS | 387 s | 94× | 92 |
+| Gurobi | 698 s | 170× | 60 |
+| Warm-IP | 1,258 s | 306× | 50 |
 
-The largest instance takes 5.27 s on the GPU and 85.7 s on the CPU.
+The largest instance takes 4.25 s on the GPU and 66.7 s on the CPU.
 
 **Accuracy.** RadOptLIB checks a solution of the original problem itself: the violation of the limits, the gap, and two errors of the bound. All four
 are at most 1e-8 for all our solutions, on the GPU and on the CPU.
 
-**Warm start.** On 12 instances, with weights changed by up to 5% and limits by up to 0.5%, a warm start on the GPU was 2.0 to 3.2 times faster than
-starting from scratch. Three examples:
+**Warm start.** On 12 instances, with weights changed by up to 5% and limits by up to 0.5%, a warm start on the GPU was 1.7 to 3.5 times faster than
+starting from scratch. Three examples, each the median over three changes:
 
 | Instance | From scratch | Warm start |
 |:---|---:|---:|
-| rt-qp-0062 | 0.18 s | 0.08 s |
-| rt-qp-0112 | 2.0 s | 0.9 s |
-| rt-qp-0091 | 5.8 s | 1.8 s |
+| rt-qp-0062 | 0.076 s | 0.043 s |
+| rt-qp-0112 | 1.19 s | 0.60 s |
+| rt-qp-0091 | 4.53 s | 1.63 s |
 
 The time and objective of every instance are in [results/results.csv](results/results.csv).
 

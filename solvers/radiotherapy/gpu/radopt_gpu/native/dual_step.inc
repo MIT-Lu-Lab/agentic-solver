@@ -14,28 +14,37 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-/* The dual half of a step: the prox of the row functions (pwq_dual), of the budget groups (budget_eval, budget_dual) and
-   of the max-type groups (maxg_eval, maxg_dual).  Included by loop.cu. */
+/* The dual half of a step: the prox of the row functions (pwq_dual), of the budget groups (budget_eval, budget_dual), of the max-type
+   groups (maxg_eval, maxg_dual) and of the spans (span_dual).  Included by loop.cu. */
 #define BD 512
-extern "C" __global__ void pwq_dual(const int n, const int K, const double* y, const double* vt, const double* v0, const double* sw,
-                                    const double* sdr, const double* sig, const double* B, const double* G, const double* S,
-                                    const double* lo, const double* hi, double* w, double* z, double* yt) {
+#include "row_functions.h"
+#include "span.h"
+
+/* the groups with the function of span.h; they have some tens of rows each: one thread per group */
+typedef struct { int ng; const long long *ptr, *idx; const double *sg, *b, *c, *least, *most; } spans_t;
+__global__ void span_dual(const spans_t G, double* th, const double* w, const double* sdr, const double* sig, double* z, double* yt) {
+    int g = blockIdx.x * blockDim.x + threadIdx.x;
+    if (g >= G.ng) return;
+    const long long a = G.ptr[g], n = G.ptr[g + 1] - a - 1, *idx = G.idx + a;
+    th[g] = span_prox(n, (const int64_t*)idx, G.sg + a, G.b + a, G.c[g], G.least[g], G.most[g], w, sdr, sig, z);
+    for (long long k = 0; k <= n; ++k) { const long long i = idx[k]; yt[i] = w[i] - sdr[i] * z[i]; }
+}
+
+__global__ void pwq_dual(const int n, const fun_t f, const double* y, const double* vt, const double* v0, const double* sw, const double* sdr, const double* sig,
+                         double* w, double* z, double* yt) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     double wi = __dadd_rn(y[i], __dmul_rn(sw[i], __dsub_rn(__dmul_rn(2.0, vt[i]), v0[i])));
-    double v = wi / sdr[i];
-    double s = sig[i], sv = s * v;
-    const double* b = B + (long long)i * K;
-    const double* g = G + (long long)i * (K + 1);
-    const double* sl = S + (long long)i * (K + 1);
-    double x = (sv - g[0]) / (sl[0] + s);
-    for (int k = 0; k < K; ++k) {
-        if (x < b[k]) break;
-        x = (sv - g[k + 1]) / (sl[k + 1] + s);
-        if (x < b[k]) { x = b[k]; break; }
-    }
-    double r = fmin(fmax(x, lo[i]), hi[i]);
+    double r = prox_row(f, i, wi / sdr[i], sig[i], NULL);
     w[i] = wi; z[i] = r; yt[i] = __dsub_rn(wi, __dmul_rn(sdr[i], r));
+}
+/* the prox with unit weight at v; yt = v - z */
+__global__ void pwq_prox(const int n, const fun_t f, const double* v, double* w, double* z, double* yt, double* curv) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= n) return;
+    double c, r = prox_row(f, i, v[i], 1.0, &c);
+    w[i] = v[i]; z[i] = r; yt[i] = v[i] - r;
+    if (curv) curv[i] = c;
 }
 
 /* A group takes two launches.  The first pass over its rows (*_eval) runs over the whole device, a thread per row: it

@@ -31,22 +31,11 @@ BLOCKS = 48                      # column blocks of the order in which rows are 
 
 
 def similar_rows(A):
-    """the denser rows of A ordered by the set of column blocks they touch, so that neighbors have similar columns"""
+    """the denser rows of A in an order in which neighbors have similar columns"""
     m, q = A.shape
-    nr = np.diff(A.p)
-    sel = np.flatnonzero(nr >= max(MIN_DENSITY * q, 1.0))
-    width = max(1, -(-q // BLOCKS)); nb = -(-q // width)
-    b = A.i // width
-    first = np.zeros(A.nnz, bool)
-    first[A.p[:-1][nr > 0]] = True
-    first[1:] |= b[1:] != b[:-1]
-    rows = np.repeat(np.arange(m), nr)[first]
-    bits = np.left_shift(np.uint64(1), (nb - 1 - b[first]).astype(np.uint64))
-    key = np.zeros(m, np.uint64)
-    if len(rows):
-        at = np.flatnonzero(np.r_[True, rows[1:] != rows[:-1]])
-        key[rows[at]] = np.add.reduceat(bits, at)
-    return sel[np.argsort(key[sel], kind='stable')].astype(np.int64)
+    order = np.empty(m, np.int64)
+    n = lib().ra_similar_rows(m, q, ptr(A.p), ptr(A.i), max(MIN_DENSITY * q, 1.0), max(1, -(-q // BLOCKS)), ptr(order))
+    return order[:n]
 
 
 class VoxelGram:
@@ -72,29 +61,21 @@ class Remainder:
         nr, q = A.shape
         self.A, self.q = A, q
         V, U = T[:, :nr].tocsr(), T[:, nr:].tocsr()
-        nv = np.diff(V.indptr)
-        self.single = np.flatnonzero(nv == 1)
+        self.single = np.flatnonzero(np.diff(V.indptr))       # a row has at most one entry on the voxels
         self.vox, self.g = V[self.single].indices.astype(np.int64), V[self.single].data
         self.nr = nr
         self.to_voxel = Rows.of(sp.csr_matrix((self.g ** 2, (self.vox, self.single)), shape=(nr, T.shape[0])))
-        self.wide = np.flatnonzero(nv > 1)
-        self.Kw = None
-        if len(self.wide):
-            self.Kw = np.ascontiguousarray((V[self.wide] @ A.scipy() + U[self.wide]).toarray())
-        # b b' of the rows without several voxels: every pair of entries of a row, summed by position
-        few = nv <= 1
-        Uf = sp.diags(few.astype(float)) @ U
-        Uf = sp.csr_matrix(Uf); Uf.eliminate_zeros(); Uf.sort_indices()
-        nu = np.diff(Uf.indptr)
-        r1, k1 = np.repeat(np.arange(len(nu)), nu * nu), None
-        base = np.repeat(Uf.indptr[:-1], nu * nu); size = np.repeat(nu, nu * nu)
+        # b b': every pair of entries of a row, summed by position
+        nu = np.diff(U.indptr)
+        r1 = np.repeat(np.arange(len(nu)), nu * nu)
+        base = np.repeat(U.indptr[:-1], nu * nu); size = np.repeat(nu, nu * nu)
         inner = np.arange(len(r1)) - np.repeat(np.concatenate([[0], np.cumsum(nu * nu)[:-1]]), nu * nu)
         k1, k2 = base + inner // np.maximum(size, 1), base + inner % np.maximum(size, 1)
-        i, j = Uf.indices[k1].astype(np.int64), Uf.indices[k2].astype(np.int64)
+        i, j = U.indices[k1].astype(np.int64), U.indices[k2].astype(np.int64)
         low = i >= j
         at, inv = np.unique(j[low] * q + i[low], return_inverse=True)
         self.pair_at = at
-        self.pairs = Rows.of(sp.csr_matrix((Uf.data[k1[low]] * Uf.data[k2[low]], (inv, r1[low])), shape=(len(at), len(nu))))
+        self.pairs = Rows.of(sp.csr_matrix((U.data[k1[low]] * U.data[k2[low]], (inv, r1[low])), shape=(len(at), len(nu))))
         # a b' of the rows with one voxel and entries on u
         B = U[self.single].tocoo()
         self.cols, slot = np.unique(B.col, return_inverse=True)
@@ -118,8 +99,6 @@ class Remainder:
                 x = At @ y
                 F[c * q + c:(c + 1) * q] += x[c:]                # column c
                 F[np.arange(c + 1) * q + c] += x[:c + 1]         # row c
-        if self.Kw is not None:
-            (lib().ra_dense_rowss if S.dtype == np.float32 else lib().ra_dense_rows)(q, len(self.wide), ptr(self.Kw), ptr(np.ascontiguousarray(w[self.wide])), ptr(S))
 
 
 class Cholesky:

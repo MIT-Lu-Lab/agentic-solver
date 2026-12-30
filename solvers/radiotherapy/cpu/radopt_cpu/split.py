@@ -22,37 +22,52 @@ from .native import lib, ptr
 class _Budget:
     """groups {r <= cap, sum vol (r - t)_+ <= L}, their rows end to end"""
 
-    def __init__(self, groups, offset):
-        self.ng = len(groups)
-        size = [g['rows'].stop - g['rows'].start for g in groups]
-        cat = lambda v, t=np.float64: np.concatenate(v).astype(t) if v else np.zeros(0, t)
-        self.ptr = np.concatenate([[0], np.cumsum(size)]).astype(np.int64)
+    def __init__(self, g, offset):
+        size = np.diff(g['ptr'])
+        self.ng, self.ptr = len(size), g['ptr']
         self.gid = np.repeat(np.arange(self.ng), size)
-        self.idx = cat([np.arange(g['rows'].start, g['rows'].stop) + offset for g in groups], np.int64)
-        self.vol = cat([np.asarray(g['vol'], float) for g in groups])
-        self.t, self.cap = (cat([np.full(n, g[k], float) for n, g in zip(size, groups)]) for k in ('t', 'cap'))
-        self.L = np.array([g['L'] for g in groups], float)
+        self.idx = np.arange(len(self.gid)) + (g['start'] + offset - self.ptr[:-1])[self.gid]
+        self.vol, self.t, self.cap, self.L = g['vol'], g['t'][self.gid], g['cap'][self.gid], g['L']
         self.lam = np.zeros(max(self.ng, 1))
 
 
 class _MaxGroup:
     """groups f(r) = c max(0, max_i s_i (r_i - b_i))"""
 
-    def __init__(self, groups):
-        self.ng = len(groups)
-        size = [len(g['idx']) for g in groups]
-        cat = lambda k, t=np.float64: np.concatenate([g[k] for g in groups]).astype(t) if groups else np.zeros(0, t)
-        self.ptr = np.concatenate([[0], np.cumsum(size)]).astype(np.int64)
-        self.gid = np.repeat(np.arange(self.ng), size)
-        self.idx, self.s, self.b = cat('idx', np.int64), cat('s'), cat('b')
-        self.c = np.array([g['c'] for g in groups], float)
-        self.var = np.array([g['j'] for g in groups], np.int64)
+    def __init__(self, g):
+        self.ptr, self.idx, self.s, self.b, self.c, self.var = (g[k] for k in ('ptr', 'idx', 's', 'b', 'c', 'var'))
+        self.ng = len(self.c)
+        self.gid = np.repeat(np.arange(self.ng), np.diff(self.ptr))
         self.th = np.zeros(max(self.ng, 1))
 
     def excess(self, r):
         e = np.zeros(self.ng)
         np.maximum.at(e, self.gid, self.s * (r - self.b))
         return e
+
+
+class _Span:
+    """groups f(r) = c max(0, max(least, max_i e_i) - min(most, min_i e_i) - l), e = s (r - b), l the last e of the group"""
+
+    def __init__(self, g, offset):
+        size = np.diff(g['ptr'])
+        self.ng, self.ptr = len(size), g['ptr']
+        self.gid = np.repeat(np.arange(self.ng), size)
+        self.idx = np.arange(len(self.gid)) + (g['start'] + offset - self.ptr[:-1])[self.gid]
+        self.s, self.b, self.c, self.least, self.most = (g[k] for k in ('s', 'b', 'c', 'least', 'most'))
+        self.last = self.ptr[1:] - 1
+        self.th = np.zeros(max(self.ng, 1))
+
+    def levels(self, r):
+        """(the largest e, the smallest, the limit l) of every group"""
+        e, at = self.s * (r - self.b), self.ptr[:-1]
+        l = e[self.last]
+        e[self.last] = e[at]
+        return np.maximum(np.maximum.reduceat(e, at), self.least), np.minimum(np.minimum.reduceat(e, at), self.most), l
+
+    def excess(self, r):
+        hi, lo, l = self.levels(r)
+        return np.maximum(hi - lo - l, 0.0)
 
 
 class Split:
@@ -62,15 +77,16 @@ class Split:
     def native(self, A, T, H, f, memory, rho):
         """the native arrays of the scaled operator T [A; I], the scaled H and the row functions f"""
         L, P = lib(), self.P
-        self.bud, self.mxg = b, g = _Budget(P['groups'], self.nv), _MaxGroup(P['maxg'])
+        self.bud, self.mxg, self.spn = b, g, w = _Budget(P['budget'], self.nv), _MaxGroup(P['maxg']), _Span(P['span'], self.nv)
         self.h = L.ra_loop_new(self.q, self.m, A.shape[0], memory, rho)
         self.keep = [A, A.transpose()[0], T, T.transpose()[0], H]
         for k, M in enumerate(self.keep):
             L.ra_loop_matrix(self.h, k, *M.shape, *M.args())
         self.tables = [self.c, self.Dr, self.Dr2, *(np.ascontiguousarray(f[k]) for k in ('ptr', 't', 'G', 'S', 'lo', 'hi'))]
-        self.lam_step, self.th_step = np.zeros(max(b.ng, 1)), np.zeros(max(g.ng, 1))        # multipliers of the groups in the iteration
+        self.lam_step, self.th_step, self.wd_step = (np.zeros(max(e.ng, 1)) for e in (b, g, w))      # multipliers of the groups in the iteration
         L.ra_loop_data(self.h, *(ptr(a) for a in self.tables), b.ng, *(ptr(a) for a in (b.ptr, b.idx, b.vol, b.t, b.cap, b.L, self.lam_step)),
-                       g.ng, *(ptr(a) for a in (g.ptr, g.idx, g.s, g.b, g.c, self.th_step)))
+                       g.ng, *(ptr(a) for a in (g.ptr, g.idx, g.s, g.b, g.c, self.th_step)),
+                       w.ng, *(ptr(a) for a in (w.ptr, w.idx, w.s, w.b, w.c, w.least, w.most, self.wd_step)))
 
     def __del__(self):
         if getattr(self, 'h', None):
@@ -90,7 +106,7 @@ class Split:
     def prox(self, w, curvature=False):
         """argmin f(r) + 1/2 |r - w|^2 in the original row units, and the curvature of f there (-1 at a kink)"""
         w = np.ascontiguousarray(w); z, cv = np.empty(self.m), np.empty(self.m) if curvature else None
-        lib().ra_loop_prox(self.h, ptr(w), ptr(self.bud.lam), ptr(self.mxg.th), ptr(z), ptr(cv))
+        lib().ra_loop_prox(self.h, ptr(w), ptr(self.bud.lam), ptr(self.mxg.th), ptr(self.spn.th), ptr(z), ptr(cv))
         return (z, cv) if curvature else z
 
     def original(self, u, y, v):

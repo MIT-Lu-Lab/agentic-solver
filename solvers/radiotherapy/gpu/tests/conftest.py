@@ -54,6 +54,41 @@ def small_problem(seed=0, nu=24, voxels=300):
     return Problem(name='small-%d' % seed, Q=Q, q=q, c=1.5, G=G, h=np.concatenate(rhs), l=l, u=u, info={}, format_note='')
 
 
+def with_spans(p, seed=0, groups=6, members=5, nu=24):
+    """the problem p with a goal on the spread of a few expressions of its first nu variables in every group: the columns t and b, at least
+    the largest and at most the smallest of them, and a slack in the row that limits t - b"""
+    from radoptlib.io import Problem
+    rs = np.random.RandomState(seed)
+    n, extra = p.G.shape[1], 3 * groups
+    r, c, v, h = [], [], [], []
+
+    def row(entries, rhs):
+        for j, x in entries:
+            r.append(len(h)); c.append(j); v.append(x)
+        h.append(rhs)
+    q, l, u = np.zeros(extra), np.full(extra, -np.inf), np.full(extra, np.inf)
+    for g in range(groups):
+        t, b, s = n + 3 * g, n + 3 * g + 1, n + 3 * g + 2
+        for i in range(members):
+            j, x, y = rs.randint(groups, nu), rs.uniform(0, 3), rs.uniform(-1, 1)
+            row([(g, x), (j, y), (t, -1.0)], 0.1 * i)
+            row([(g, -x), (j, -y), (b, 1.0)], -0.1 * i)
+        if g % 3 == 0:                       # bounds of t and b: a member that is constant
+            l[3 * g], u[3 * g + 1] = 0.0, 0.0
+        row([(t, 2.0), (b, -2.0), (g, -0.3 * g - 0.1), (s, -1.0)], 0.05 * g)
+        l[3 * g + 2], q[3 * g + 2] = 0.0, [0.5, 30.0, 300.0][g % 3]
+    G = sp.csr_matrix(sp.vstack([sp.hstack([p.G, sp.csr_matrix((p.G.shape[0], extra))]), sp.csr_matrix((v, (r, c)), shape=(len(h), n + extra))]))
+    G.sort_indices()
+    Q = sp.csr_matrix(sp.block_diag([p.Q, sp.csr_matrix((extra, extra))]))
+    return Problem(name=p.name + '-spans', Q=Q, q=np.concatenate([p.q, q]), c=p.c, G=G, h=np.concatenate([p.h, h]), l=np.concatenate([p.l, l]),
+                   u=np.concatenate([p.u, u]), info={}, format_note='')
+
+
 @pytest.fixture(params=[0, 1, 2])
 def small(request):
     return small_problem(request.param)
+
+
+@pytest.fixture(params=[0, 1, 2])
+def spans(request):
+    return with_spans(small_problem(request.param), request.param)

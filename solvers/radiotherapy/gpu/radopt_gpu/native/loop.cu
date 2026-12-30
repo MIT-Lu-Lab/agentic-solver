@@ -14,9 +14,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-/* The iteration of the Gram-metric PDHG as native code: one step (primal half, product with K, dual half) and the
-   Anderson update (with the solve by a Cholesky factor or by conjugate gradients), on device arrays that the caller
-   (native_loop.py) owns.
+/* The iteration of the Gram-metric PDHG as native code: one step (primal half with a solve by the Cholesky factor,
+   product with K, dual half) and the Anderson update, on device arrays that the caller (native_loop.py) owns.
 
    Matrices are CSR with 32-bit indices; dense blocks are passed with their storage order. */
 #include <cuda_runtime.h>
@@ -61,6 +60,20 @@ __global__ void k_csrvec(int rows, const int* ptr, const int* col, const double*
     for (int k = ptr[r] + lane; k < e; k += 32) s += val[k] * x[col[k]];
     for (int o = 16; o > 0; o >>= 1) s += __shfl_down_sync(0xffffffffu, s, o);
     if (lane == 0) y[r] = add ? y[r] + s : s;
+}
+
+/* the same for a matrix of few long rows (K'): a block of threads per row */
+#define RB 128
+__global__ void k_csrblk(int rows, const int* ptr, const int* col, const double* val, const double* x, double* y, int add) {
+    __shared__ double sa[RB];
+    int r = blockIdx.x, tid = threadIdx.x;
+    double s = 0.0;
+    int e = ptr[r + 1];
+    for (int k = ptr[r] + tid; k < e; k += RB) s += val[k] * x[col[k]];
+    for (int o = 16; o > 0; o >>= 1) s += __shfl_down_sync(0xffffffffu, s, o);
+    if ((tid & 31) == 0) sa[tid >> 5] = s;
+    __syncthreads();
+    if (tid == 0) { double a = 0.0; for (int w = 0; w < RB / 32; ++w) a += sa[w]; y[r] = add ? y[r] + a : a; }
 }
 
 /* y = T [d; u]: a column below nr reads d, another one u.  Almost every row has one to three entries: a thread per
@@ -109,20 +122,13 @@ __global__ void k_tbwd_long(int nl, const int* list, const int* ptr, const int* 
     if (lane == 0) { if (r < nr) t[r] = s; else out[r - nr] = s; }
 }
 
-__global__ void k_rhs(int n, const double* hu, const double* cg, const double* kty, const double* mug, const double* d, double* rhs) {
+__global__ void k_rhs(int n, const double* hu, const double* cg, const double* kty, double* rhs) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i >= n) return;
-    double a = __dadd_rn(hu[i], cg[i]);
-    double b = mug ? __dadd_rn(kty[i], __dmul_rn(mug[i], d[0])) : kty[i];
-    rhs[i] = __dadd_rn(a, b);
+    if (i < n) rhs[i] = __dadd_rn(__dadd_rn(hu[i], cg[i]), kty[i]);
 }
 __global__ void k_sub(int n, const double* a, const double* b, double* o) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < n) o[i] = a[i] - b[i];
-}
-__global__ void k_axpy1(int n, const double* a, const double* d, double* y) {        /* y += a d[0] */
-    int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i < n) y[i] = __dadd_rn(y[i], __dmul_rn(a[i], d[0]));
 }
 __global__ void k_aa_q(int n, const double* u, const double* ut, double rho, double* fu) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
@@ -169,6 +175,8 @@ __global__ void k_aa_c2(long long n, const double* f1, const double* f2, const d
     o1[i] = a; o2[i] = b;
 }
 
+__global__ void k_fill(int n, double a, double* o) { int i = blockIdx.x * blockDim.x + threadIdx.x; if (i < n) o[i] = a; }
+
 /* ---- the convergence check (GramPDHG's own residuals): block partials on the device, added up on the host ---- */
 #define TREE_SUM(a) for (int h_ = TPB / 2; h_ > 0; h_ >>= 1) { if (tid < h_) a[tid] += a[tid + h_]; __syncthreads(); }
 #define TREE_MAX(a) for (int h_ = TPB / 2; h_ > 0; h_ >>= 1) { if (tid < h_) a[tid] = fmax(a[tid], a[tid + h_]); __syncthreads(); }
@@ -187,13 +195,12 @@ __global__ void k_div(int n, const double* a, const double* d, double* o) {
     if (i < n) o[i] = a[i] / d[i];
 }
 /* g = H u + c + K~'yh / Dc; per block: max |g|, max |K'y|, max |H u|, sum u H u, sum c u */
-__global__ void k_kkt_q(int n, const double* u, const double* hu, const double* c0, const double* ktr, const double* mug, const double* d,
-                        const double* dc, double* part, int nb) {
+__global__ void k_kkt_q(int n, const double* u, const double* hu, const double* c0, const double* ktr, const double* dc, double* part, int nb) {
     __shared__ double a0[TPB], a1[TPB], a2[TPB], a3[TPB], a4[TPB];
     int tid = threadIdx.x, i = blockIdx.x * blockDim.x + tid;
     double g = 0.0, kt = 0.0, h = 0.0, uh = 0.0, cu = 0.0;
     if (i < n) {
-        kt = (mug ? __dadd_rn(ktr[i], __dmul_rn(mug[i], d[0])) : ktr[i]) / dc[i];
+        kt = ktr[i] / dc[i];
         h = hu[i];
         g = __dadd_rn(__dadd_rn(h, c0[i]), kt);
         uh = __dmul_rn(u[i], h); cu = __dmul_rn(c0[i], u[i]);
@@ -203,20 +210,20 @@ __global__ void k_kkt_q(int n, const double* u, const double* hu, const double* 
     TREE_MAX(a0) TREE_MAX(a1) TREE_MAX(a2) TREE_SUM(a3) TREE_SUM(a4)
     if (tid == 0) { int b = blockIdx.x; part[b] = a0[0]; part[nb + b] = a1[0]; part[2 * nb + b] = a2[0]; part[3 * nb + b] = a3[0]; part[4 * nb + b] = a4[0]; }
 }
-/* per block: max |r - z|, max |r|, sum yh z, sum quad z^2 with r = vt / Dr */
-__global__ void k_kkt_m(int n, const double* vt, const double* dr, const double* z, const double* yh, const double* quad, double* part, int nb) {
-    __shared__ double a0[TPB], a1[TPB], a2[TPB], a3[TPB];
+/* per block: max |r - z|, max |r|, sum yh z with r = vt / Dr */
+__global__ void k_kkt_m(int n, const double* vt, const double* dr, const double* z, const double* yh, double* part, int nb) {
+    __shared__ double a0[TPB], a1[TPB], a2[TPB];
     int tid = threadIdx.x, i = blockIdx.x * blockDim.x + tid;
-    double p = 0.0, r = 0.0, yz = 0.0, qz = 0.0;
+    double p = 0.0, r = 0.0, yz = 0.0;
     if (i < n) {
         r = vt[i] / dr[i];
-        p = fabs(r - z[i]); yz = __dmul_rn(yh[i], z[i]); qz = __dmul_rn(__dmul_rn(quad[i], z[i]), z[i]);
+        p = fabs(r - z[i]); yz = __dmul_rn(yh[i], z[i]);
         r = fabs(r);
     }
-    a0[tid] = p; a1[tid] = r; a2[tid] = yz; a3[tid] = qz;
+    a0[tid] = p; a1[tid] = r; a2[tid] = yz;
     __syncthreads();
-    TREE_MAX(a0) TREE_MAX(a1) TREE_SUM(a2) TREE_SUM(a3)
-    if (tid == 0) { int b = blockIdx.x; part[b] = a0[0]; part[nb + b] = a1[0]; part[2 * nb + b] = a2[0]; part[3 * nb + b] = a3[0]; }
+    TREE_MAX(a0) TREE_MAX(a1) TREE_SUM(a2)
+    if (tid == 0) { int b = blockIdx.x; part[b] = a0[0]; part[nb + b] = a1[0]; part[2 * nb + b] = a2[0]; }
 }
 /* the hinge terms a e + b e^2, e = (sgn (z_row - t))_+ */
 __global__ void k_kkt_h(long long n, const long long* row, const double* sgn, const double* t, const double* a, const double* b, const double* z, double* part) {
@@ -243,30 +250,30 @@ __global__ void k_kkt_mx(const long long* ptr, const long long* idx, const doubl
     TREE_MAX(a0)
     if (tid == 0) part[g] = c[g] * a0[0];
 }
-
-/* the same for a matrix of few long rows (K'): a block of threads per row */
-#define RB 128
-__global__ void k_csrblk(int rows, const int* ptr, const int* col, const double* val, const double* x, double* y, int add) {
-    __shared__ double sa[RB];
-    int r = blockIdx.x, tid = threadIdx.x;
-    double s = 0.0;
-    int e = ptr[r + 1];
-    for (int k = ptr[r] + tid; k < e; k += RB) s += val[k] * x[col[k]];
-    for (int o = 16; o > 0; o >>= 1) s += __shfl_down_sync(0xffffffffu, s, o);
-    if ((tid & 31) == 0) sa[tid >> 5] = s;
+/* the functions of the spans, summed by blocks */
+__global__ void k_kkt_span(const spans_t G, const double* z, double* part) {
+    __shared__ double a0[TPB];
+    int tid = threadIdx.x, g = blockIdx.x * blockDim.x + tid;
+    double v = 0.0;
+    if (g < G.ng) {
+        const long long a = G.ptr[g], e = G.ptr[g + 1] - 1;
+        double hi = G.least[g], lo = G.most[g];
+        for (long long k = a; k < e; ++k) { const double x = G.sg[k] * (z[G.idx[k]] - G.b[k]); hi = fmax(hi, x); lo = fmin(lo, x); }
+        v = G.c[g] * fmax(hi - lo - G.sg[e] * (z[G.idx[e]] - G.b[e]), 0.0);
+    }
+    a0[tid] = v;
     __syncthreads();
-    if (tid == 0) { double a = 0.0; for (int w = 0; w < RB / 32; ++w) a += sa[w]; y[r] = add ? y[r] + a : a; }
+    TREE_SUM(a0)
+    if (tid == 0) part[blockIdx.x] = a0[0];
 }
 
-
-typedef struct { int n, K; long long o; const double *B, *G, *S, *lo, *hi; } set_t;
 typedef struct { int j0, j1; const double* D; } blk_t;       /* a diagonal block of the factor: its columns and its inverse */
 
 typedef struct {
-    int q, m, aa, rank1;
+    int q, m, aa;
     double rho, aa_safe;
     cusparseHandle_t sp; cublasHandle_t bl;
-    cusparseSpMatDescr_t mat[NMAT]; const int *mptr[NMAT], *mcol[NMAT]; const double* mval[NMAT]; long long mnnz[NMAT]; int custom[NMAT];
+    cusparseSpMatDescr_t mat[NMAT]; const int *mptr[NMAT], *mcol[NMAT]; const double* mval[NMAT]; int custom[NMAT];
     int mrows[NMAT], mcols[NMAT];
     cusparseDnVecDescr_t vx[NMAT], vy[NMAT];
     int nblk32; float *y32, *t32, *fc;      /* the metric in single precision */
@@ -275,12 +282,13 @@ typedef struct {
     int fact, fnr; const int *tptr, *tcol, *ttptr, *ttcol; const double *tval, *ttval; double *fd, *ft;   /* K = T [A_r; I]; fact: bit 0 for K, bit 1 for K' */
     int tnl, ttnl; const int *tlong, *ttlong;                /* the long rows of T and T' */
     void* spbuf;
-    const double *cg, *akg, *mug, *s, *sdr, *sig, *sq;
+    const double *cg, *s, *sdr, *sig, *sq;
     const double* bud_vsh;                    /* shifts of the budget rows: vol / relative weight (the volumes by default) */
     int nblk; blk_t blk[256];
-    int nset; set_t set[8];
+    fun_t f;
     int bud_ng; const long long *bud_ptr, *bud_idx; const double *bud_vol, *bud_t, *bud_cap, *bud_L; double* bud_lam; int* bud_nit;
     int mx_ng; const long long *mx_ptr, *mx_idx; const double *mx_sg, *mx_b, *mx_c; double* mx_th; int* mx_nit;
+    spans_t sp_g; double* sp_th;
     double *ut, *yt, *vt, *w, *z;                       /* outputs of a step, owned by the caller */
     double *F[2][3], *P[3], *A[3];                      /* F(z) (two sets), the point set by the caller, the accelerated point */
     double *R, *B0, *B1, *B2, *Gd, *hu, *kty, *rhs, *t1, *dc;
@@ -288,12 +296,11 @@ typedef struct {
     int cur, hist, n, c, has_fb;
     double rn_prev;
     double* fb[3];
-    long long acc, rej;
     double Gh[(AAMAX + 2) * (AAMAX + 2)];
     /* the check */
     cusparseSpMatDescr_t h0; cusparseDnVecDescr_t h0x, h0y;
-    const double *dc_, *dr, *c0, *quad, *zeros, *ones, *hsgn, *ht, *ha, *hb; const long long* hrow; long long nhinge;
-    double *k_lam, *k_th; int *k_nit;
+    const double *dc_, *dr, *c0, *hsgn, *ht, *ha, *hb; double* ones; const long long* hrow; long long nhinge;
+    double *k_lam, *k_th, *k_wd; int *k_nit;
     double *arg, *wk, *zk, *yh, *ys, *uo, *hu0, *ktr, *part; double* hpart; int nbq, nbm, nbh; size_t npart;
     double *gsc, *gsc2;                                 /* scratch of the group kernels */
     cusolverDnHandle_t so; double* fwork; int flwork; int* finfo; double *dinv, *iwork, **iptr;
@@ -329,7 +336,7 @@ void* ml_create(int q, int m, int aa, double rho, double aa_safe) {
 void ml_matrix(void* hv, int which, int rows, int cols, long long nnz, void* indptr, void* indices, void* data) {
     ml_t* h = (ml_t*)hv;
     h->mrows[which] = rows; h->mcols[which] = cols;
-    h->mptr[which] = (const int*)indptr; h->mcol[which] = (const int*)indices; h->mval[which] = (const double*)data; h->mnnz[which] = nnz;
+    h->mptr[which] = (const int*)indptr; h->mcol[which] = (const int*)indices; h->mval[which] = (const double*)data;
     h->mat[which] = NULL;
     if (nnz == 0) return;
     CK(cusparseCreateCsr(&h->mat[which], rows, cols, nnz, indptr, indices, data, CUSPARSE_INDEX_32I, CUSPARSE_INDEX_32I,
@@ -338,15 +345,12 @@ void ml_matrix(void* hv, int which, int rows, int cols, long long nnz, void* ind
     CK(cusparseCreateDnVec(&h->vy[which], rows, h->dc, CUDA_R_64F));
 }
 
-void ml_vectors(void* hv, const double* cg, const double* akg, const double* mug) {
-    ml_t* h = (ml_t*)hv; h->cg = cg; h->akg = akg; h->mug = mug; h->rank1 = akg != NULL;
-}
 void ml_out(void* hv, double* ut, double* yt, double* vt, double* w, double* z) {
     ml_t* h = (ml_t*)hv; h->ut = ut; h->yt = yt; h->vt = vt; h->w = w; h->z = z;
 }
-void ml_set(void* hv, int n, int K, long long o, const double* B, const double* G, const double* S, const double* lo, const double* hi) {
-    ml_t* h = (ml_t*)hv; set_t* s = &h->set[h->nset++];
-    s->n = n; s->K = K; s->o = o; s->B = B; s->G = G; s->S = S; s->lo = lo; s->hi = hi;
+/* the scaled c and the row functions (fun_t) */
+void ml_functions(void* hv, const double* cg, const long long* ptr, const double* t, const double* G, const double* S, const double* lo, const double* hi) {
+    ml_t* h = (ml_t*)hv; h->cg = cg; h->f = (fun_t){ptr, t, G, S, lo, hi};
 }
 void ml_budget(void* hv, int ng, const long long* ptr, const long long* idx, const double* vol, const double* t, const double* cap,
                const double* L, double* lam, int* nit, int nb, const long long* bk0, const long long* bk1, const int* bg, const long long* gp, double* part) {
@@ -359,6 +363,10 @@ void ml_maxg(void* hv, int ng, const long long* ptr, const long long* idx, const
     ml_t* h = (ml_t*)hv;
     h->mx_nb = nb; h->mx_bk0 = bk0; h->mx_bk1 = bk1; h->mx_bg = bg; h->mx_gp = gp; h->mx_part = part;
     h->mx_ng = ng; h->mx_ptr = ptr; h->mx_idx = idx; h->mx_sg = sg; h->mx_b = b; h->mx_c = c; h->mx_th = th; h->mx_nit = nit;
+}
+void ml_span(void* hv, int ng, const long long* ptr, const long long* idx, const double* sg, const double* b, const double* c, const double* least,
+             const double* most, double* th) {
+    ml_t* h = (ml_t*)hv; h->sp_g = (spans_t){ng, ptr, idx, sg, b, c, least, most}; h->sp_th = th;
 }
 static void fit_spbuf(ml_t* h) {
     size_t need = 8, sz = 0;
@@ -379,7 +387,6 @@ static void fit_spbuf(ml_t* h) {
 void ml_finish(void* hv) { fit_spbuf((ml_t*)hv); }
 /* the factored form K = T [A_r; I] (scaled as K): A_r (nr x q) and its transpose, T (m x (nr + q)) and its transpose,
    all CSR; from here on the products with K and K' of the iteration and of the check go through it */
-void ml_matrix(void* hv, int which, int rows, int cols, long long nnz, void* indptr, void* indices, void* data);
 void ml_factored(void* hv, int nr, long long nnza, void* aptr, void* acol, void* aval, void* atptr, void* atcol, void* atval,
                  void* tptr, void* tcol, void* tval, void* ttptr, void* ttcol, void* ttval, int tnl, void* tlong, int ttnl, void* ttlong) {
     ml_t* h = (ml_t*)hv;
@@ -569,7 +576,8 @@ void ml_solve(void* hv, const double* b, double* x) {
 
 /* the rows of the groups: z, yt for the argument w of the prox in the metric (sdr, sig), the budgets with the shifts vsh */
 #define LARGE 32                                               /* blocks of BE rows from which a second device-wide pass pays */
-static void groups(ml_t* h, const double* vsh, double* lam, int* lnit, double* th, int* tnit, const double* w, const double* sdr, const double* sig, double* z, double* yt) {
+static void groups(ml_t* h, const double* vsh, double* lam, int* lnit, double* th, int* tnit, double* wd, const double* w, const double* sdr, const double* sig, double* z, double* yt) {
+    if (h->sp_g.ng) span_dual<<<GRID(h->sp_g.ng), TPB>>>(h->sp_g, wd, w, sdr, sig, z, yt);
     if (h->bud_ng) for (int pass = h->bud_nb > LARGE * h->bud_ng ? 0 : 1; pass < 2; ++pass) {
         budget_eval<<<h->bud_nb, BE>>>(h->bud_bk0, h->bud_bk1, h->bud_bg, h->bud_idx, h->bud_vol, vsh, h->bud_t, h->bud_cap, lam, w, sdr, z, yt, h->gsc, h->bud_part);
         if (!pass) budget_newton<<<GRID(h->bud_ng), TPB>>>(h->bud_ng, h->bud_L, lam, h->bud_gp, h->bud_part);
@@ -588,31 +596,20 @@ void ml_step(void* hv) {
     int q = h->q, m = h->m;
     spmv(h, 2, h->u, h->hu);
     spmv(h, 1, h->y, h->kty);
-    if (h->rank1) CK(cublasDdot(h->bl, m, h->akg, 1, h->y, 1, h->dc + 3));
-    k_rhs<<<GRID(q), TPB>>>(q, h->hu, h->cg, h->kty, h->rank1 ? h->mug : NULL, h->dc + 3, h->rhs);
+    k_rhs<<<GRID(q), TPB>>>(q, h->hu, h->cg, h->kty, h->rhs);
     solve(h);
     k_sub<<<GRID(q), TPB>>>(q, h->u, h->t1, h->ut);
     spmv(h, 0, h->ut, h->vt);
-    if (h->rank1) {
-        CK(cublasDdot(h->bl, q, h->mug, 1, h->ut, 1, h->dc + 4));
-        k_axpy1<<<GRID(m), TPB>>>(m, h->akg, h->dc + 4, h->vt);
-    }
-    for (int k = 0; k < h->nset; ++k) {
-        const set_t* s = &h->set[k];
-        long long o = s->o;
-        pwq_dual<<<GRID(s->n), TPB>>>(s->n, s->K, h->y + o, h->vt + o, h->v + o, h->s + o, h->sdr + o, h->sig + o, s->B, s->G, s->S, s->lo, s->hi,
-                                     h->w + o, h->z + o, h->yt + o);
-    }
-    groups(h, h->bud_vsh, h->bud_lam, h->bud_nit, h->mx_th, h->mx_nit, h->w, h->sdr, h->sig, h->z, h->yt);
+    pwq_dual<<<GRID(m), TPB>>>(m, h->f, h->y, h->vt, h->v, h->s, h->sdr, h->sig, h->w, h->z, h->yt);
+    groups(h, h->bud_vsh, h->bud_lam, h->bud_nit, h->mx_th, h->mx_nit, h->sp_th, h->w, h->sdr, h->sig, h->z, h->yt);
     CK(cudaGetLastError());
 }
 
-/* the data of the check: the unscaled H (CSR, q x q), the scalings, the unscaled c, the quadratic coefficient of every
-   row, constant arrays of zeros and ones over the rows, the hinge terms of all rows, and multipliers of its own for
-   the groups (the iteration keeps its starting points) */
+/* the data of the check: the unscaled H (CSR, q x q), the scalings, the unscaled c, the hinge terms of all rows, and multipliers
+   of its own for the groups (the iteration keeps its starting points) */
 void ml_kkt_setup(void* hv, long long nnz, void* indptr, void* indices, void* data, const double* dc, const double* dr, const double* c0,
-                  const double* quad, const double* zeros, const double* ones, long long nhinge, const long long* hrow, const double* hsgn,
-                  const double* ht, const double* ha, const double* hb, double* k_lam, double* k_th, int* k_nit) {
+                  long long nhinge, const long long* hrow, const double* hsgn,
+                  const double* ht, const double* ha, const double* hb, double* k_lam, double* k_th, double* k_wd, int* k_nit) {
     ml_t* h = (ml_t*)hv;
     int q = h->q, m = h->m;
     h->h0 = NULL;
@@ -621,22 +618,33 @@ void ml_kkt_setup(void* hv, long long nnz, void* indptr, void* indices, void* da
         CK(cusparseCreateDnVec(&h->h0x, q, h->dc, CUDA_R_64F)); CK(cusparseCreateDnVec(&h->h0y, q, h->dc, CUDA_R_64F));
         fit_spbuf(h);                                  /* one work buffer large enough for all the matrices */
     }
-    h->dc_ = dc; h->dr = dr; h->c0 = c0; h->quad = quad; h->zeros = zeros; h->ones = ones;
+    h->dc_ = dc; h->dr = dr; h->c0 = c0;
+    h->ones = dalloc(m); k_fill<<<GRID(m), TPB>>>(m, 1.0, h->ones);
     h->nhinge = nhinge; h->hrow = hrow; h->hsgn = hsgn; h->ht = ht; h->ha = ha; h->hb = hb;
-    h->k_lam = k_lam; h->k_th = k_th; h->k_nit = k_nit;
+    h->k_lam = k_lam; h->k_th = k_th; h->k_wd = k_wd; h->k_nit = k_nit;
     h->arg = dalloc(m); h->wk = dalloc(m); h->zk = dalloc(m); h->yh = dalloc(m); h->ys = dalloc(m);
     h->uo = dalloc(q); h->hu0 = dalloc(q); h->ktr = dalloc(q);
     h->nbq = GRID(q); h->nbm = GRID(m); h->nbh = (int)((nhinge + TPB - 1) / TPB);
-    h->npart = (size_t)5 * h->nbq + (size_t)4 * h->nbm + h->nbh + h->mx_ng;
+    h->npart = (size_t)5 * h->nbq + (size_t)3 * h->nbm + h->nbh + h->mx_ng + GRID(h->sp_g.ng);
     h->part = dalloc(h->npart);
     h->hpart = (double*)malloc((h->npart ? h->npart : 1) * sizeof(double));
 }
+
+/* the argmin z of f(r) + 1/2 |r - w|^2 in the original row units, with the curvature of f there (curv, or NULL); the multipliers of
+   the groups are those of the check */
+static void prox(ml_t* h, const double* w, double* z, double* curv) {
+    pwq_prox<<<GRID(h->m), TPB>>>(h->m, h->f, w, h->wk, z, h->yh, curv);
+    groups(h, h->bud_vol, h->k_lam, h->k_nit, h->k_th, h->k_nit, h->k_wd, h->wk, h->ones, h->ones, z, h->yh);
+}
+void ml_prox(void* hv, const double* w, double* z, double* curv) { prox((ml_t*)hv, w, z, curv); CK(cudaGetLastError()); }
+/* y = K x (0), K' x (1), H x (2) with the scaled matrices */
+void ml_product(void* hv, int which, const double* x, double* y) { spmv((ml_t*)hv, which, x, y); CK(cudaGetLastError()); }
 
 /* out: max |g|, max |K'yh|, max |H u|, max |r - z|, max |r|, u'H u, c'u, yh'z, f(z)  at the last step (ut, yt, vt) */
 void ml_kkt(void* hv, double* out) {
     ml_t* h = (ml_t*)hv;
     int q = h->q, m = h->m;
-    double *pq = h->part, *pm = pq + (size_t)5 * h->nbq, *ph = pm + (size_t)4 * h->nbm, *pg = ph + h->nbh;
+    double *pq = h->part, *pm = pq + (size_t)5 * h->nbq, *ph = pm + (size_t)3 * h->nbm, *pg = ph + h->nbh;
     k_scale<<<GRID(q), TPB>>>(q, h->ut, h->dc_, h->uo);
     if (h->h0) {
         double one = 1.0, zero = 0.0;
@@ -644,20 +652,14 @@ void ml_kkt(void* hv, double* out) {
         CK(cusparseSpMV(h->sp, CUSPARSE_OPERATION_NON_TRANSPOSE, &one, h->h0, h->h0x, &zero, h->h0y, CUDA_R_64F, CUSPARSE_SPMV_ALG_DEFAULT, h->spbuf));
     } else CK(cudaMemsetAsync(h->hu0, 0, (size_t)q * 8, 0));
     k_kkt_arg<<<GRID(m), TPB>>>(m, h->vt, h->yt, h->dr, h->arg);
-    for (int k = 0; k < h->nset; ++k) {                   /* z = prox of f at arg with unit weights, yh = arg - z */
-        const set_t* s = &h->set[k];
-        long long o = s->o;
-        pwq_dual<<<GRID(s->n), TPB>>>(s->n, s->K, h->arg + o, h->zeros + o, h->zeros + o, h->zeros + o, h->ones + o, h->ones + o, s->B, s->G, s->S,
-                                     s->lo, s->hi, h->wk + o, h->zk + o, h->yh + o);
-    }
-    groups(h, h->bud_vol, h->k_lam, h->k_nit, h->k_th, h->k_nit, h->wk, h->ones, h->ones, h->zk, h->yh);
+    prox(h, h->arg, h->zk, NULL);
     k_div<<<GRID(m), TPB>>>(m, h->yh, h->dr, h->ys);
     spmv(h, 1, h->ys, h->ktr);
-    if (h->rank1) CK(cublasDdot(h->bl, m, h->akg, 1, h->ys, 1, h->dc + 5));
-    k_kkt_q<<<h->nbq, TPB>>>(q, h->uo, h->hu0, h->c0, h->ktr, h->rank1 ? h->mug : NULL, h->dc + 5, h->dc_, pq, h->nbq);
-    k_kkt_m<<<h->nbm, TPB>>>(m, h->vt, h->dr, h->zk, h->yh, h->quad, pm, h->nbm);
+    k_kkt_q<<<h->nbq, TPB>>>(q, h->uo, h->hu0, h->c0, h->ktr, h->dc_, pq, h->nbq);
+    k_kkt_m<<<h->nbm, TPB>>>(m, h->vt, h->dr, h->zk, h->yh, pm, h->nbm);
     if (h->nbh) k_kkt_h<<<h->nbh, TPB>>>(h->nhinge, h->hrow, h->hsgn, h->ht, h->ha, h->hb, h->zk, ph);
     if (h->mx_ng) k_kkt_mx<<<h->mx_ng, TPB>>>(h->mx_ptr, h->mx_idx, h->mx_sg, h->mx_b, h->mx_c, h->zk, pg);
+    if (h->sp_g.ng) k_kkt_span<<<GRID(h->sp_g.ng), TPB>>>(h->sp_g, h->zk, pg + h->mx_ng);
     CK(cudaMemcpy(h->hpart, h->part, h->npart * sizeof(double), cudaMemcpyDeviceToHost));
     const double* p = h->hpart;
     for (int k = 0; k < 9; ++k) out[k] = 0.0;
@@ -667,28 +669,26 @@ void ml_kkt(void* hv, double* out) {
     }
     p += (size_t)5 * h->nbq;
     for (int b = 0; b < h->nbm; ++b) {
-        out[3] = fmax(out[3], p[b]); out[4] = fmax(out[4], p[h->nbm + b]); out[7] += p[2 * h->nbm + b]; out[8] += p[3 * h->nbm + b];
+        out[3] = fmax(out[3], p[b]); out[4] = fmax(out[4], p[h->nbm + b]); out[7] += p[2 * h->nbm + b];
     }
-    p += (size_t)4 * h->nbm;
-    for (int b = 0; b < h->nbh + h->mx_ng; ++b) out[8] += p[b];
+    p += (size_t)3 * h->nbm;
+    for (int b = 0; b < h->nbh + h->mx_ng + GRID(h->sp_g.ng); ++b) out[8] += p[b];
 }
 
-/* which product a matrix uses: 0 the library routine, 1 the warp-per-row kernel */
+/* which product a matrix uses: 0 the library routine, 1 the warp-per-row kernel, 2 the block-per-row kernel */
 void ml_spmv_mode(void* hv, int which, int custom) { ((ml_t*)hv)->custom[which] = custom; }
 
 /* seconds per product of matrix `which` with the library routine (out[0]), the warp-per-row kernel (out[1]) and the
-   block-per-row kernel (out[2]), n products each with one wait at the end, and the largest difference to the library
-   result relative to its largest entry (out[3]) */
+   block-per-row kernel (out[2]), n products each with one wait at the end */
 void ml_spmv_bench(void* hv, int which, int n, double* out) {
     ml_t* h = (ml_t*)hv;
     int rows = h->mrows[which], cols = h->mcols[which], keep = h->custom[which];
-    double *x = dalloc(cols), *y0 = dalloc(rows), *y1 = dalloc(rows), *y2 = dalloc(rows);
+    double *x = dalloc(cols), *y = dalloc(rows);
     double* hx = (double*)malloc(sizeof(double) * cols);
     for (int i = 0; i < cols; ++i) hx[i] = 0.5 + (double)((i * 7919) % 1000) / 1000.0;
     CK(cudaMemcpy(x, hx, sizeof(double) * cols, cudaMemcpyHostToDevice));
     for (int c = 0; c < 3; ++c) {
         h->custom[which] = c;
-        double* y = c == 0 ? y0 : (c == 1 ? y1 : y2);
         for (int j = 0; j < 3; ++j) spmv1(h, which, x, y, 0);
         CK(cudaDeviceSynchronize());
         double t = now_s();
@@ -697,15 +697,8 @@ void ml_spmv_bench(void* hv, int which, int n, double* out) {
         out[c] = (now_s() - t) / n;
     }
     h->custom[which] = keep;
-    double *a = (double*)malloc(sizeof(double) * rows), *b = (double*)malloc(sizeof(double) * rows), *c2 = (double*)malloc(sizeof(double) * rows);
-    CK(cudaMemcpy(a, y0, sizeof(double) * rows, cudaMemcpyDeviceToHost)); CK(cudaMemcpy(b, y1, sizeof(double) * rows, cudaMemcpyDeviceToHost));
-    CK(cudaMemcpy(c2, y2, sizeof(double) * rows, cudaMemcpyDeviceToHost));
-    double d = 0.0, mx = 0.0;
-    for (int i = 0; i < rows; ++i) { d = fmax(d, fmax(fabs(a[i] - b[i]), fabs(a[i] - c2[i]))); mx = fmax(mx, fabs(a[i])); }
-    out[3] = mx > 0.0 ? d / mx : d;
-    free(a); free(b); free(c2); free(hx); cudaFree(x); cudaFree(y0); cudaFree(y1); cudaFree(y2);
+    free(hx); cudaFree(x); cudaFree(y);
 }
-
 
 /* seconds per product with K (out[0] assembled, out[1] factored) and with K' (out[2], out[3]), and the largest
    difference of the two forms relative to the largest entry (out[4] for K, out[5] for K') */
@@ -741,12 +734,10 @@ void ml_fact_bench(void* hv, int n, double* out) {
 }
 
 /* the product of matrix `which` by the fastest of the three ways, measured (n products each); returns the way */
-void ml_spmv_bench(void* hv, int which, int n, double* out);
-void ml_fact_bench(void* hv, int n, double* out);
 int ml_spmv_tune(void* hv, int which, int n) {
     ml_t* h = (ml_t*)hv;
     if (!h->mat[which]) return 0;
-    double out[4];
+    double out[3];
     ml_spmv_bench(hv, which, n, out);
     int best = 0;
     for (int c = 1; c < 3; ++c) if (out[c] < out[best]) best = c;
@@ -815,7 +806,7 @@ void ml_anderson(void* hv) {
     }
     if (h->has_fb && rn > h->aa_safe * h->rn_prev) {       /* the accelerated point was worse: the plain step from the one before */
         h->u = h->fb[0]; h->y = h->fb[1]; h->v = h->fb[2];
-        h->hist = 0; h->n = 0; h->has_fb = 0; h->rej++;
+        h->hist = 0; h->n = 0; h->has_fb = 0;
         return;
     }
     if (h->hist) h->n++;
@@ -829,12 +820,10 @@ void ml_anderson(void* hv) {
             k_aa_c1<<<GRID(q), TPB>>>(q, Fn[0], h->B0, gam, nh, h->A[0]);
             k_aa_c2<<<GRID(m), TPB>>>(m, Fn[1], Fn[2], h->B1, h->B2, gam, nh, h->A[1], h->A[2]);
             h->u = h->A[0]; h->y = h->A[1]; h->v = h->A[2];
-            h->fb[0] = Fn[0]; h->fb[1] = Fn[1]; h->fb[2] = Fn[2]; h->has_fb = 1; h->acc++;
+            h->fb[0] = Fn[0]; h->fb[1] = Fn[1]; h->fb[2] = Fn[2]; h->has_fb = 1;
         }
     }
 }
-
-void ml_counts(void* hv, long long* acc, long long* rej) { ml_t* h = (ml_t*)hv; *acc = h->acc; *rej = h->rej; }
 
 void ml_destroy(void* hv) {
     ml_t* h = (ml_t*)hv;
@@ -846,7 +835,7 @@ void ml_destroy(void* hv) {
     cudaFree(h->gsc); cudaFree(h->gsc2); cudaFree(h->fd); cudaFree(h->ft);
     cudaFree(h->finfo); cudaFree(h->fwork); cudaFree(h->dinv); cudaFree(h->iwork); cudaFree(h->iptr); cudaFree(h->r32); cudaFree(h->rdinv32); cudaFree(h->y32); cudaFree(h->t32); cudaFree(h->fc);
     if (h->so) cusolverDnDestroy(h->so);
-    cudaFree(h->arg); cudaFree(h->wk); cudaFree(h->zk); cudaFree(h->yh); cudaFree(h->ys); cudaFree(h->uo); cudaFree(h->hu0); cudaFree(h->ktr); cudaFree(h->part);
+    cudaFree(h->arg); cudaFree(h->wk); cudaFree(h->zk); cudaFree(h->yh); cudaFree(h->ys); cudaFree(h->uo); cudaFree(h->hu0); cudaFree(h->ktr); cudaFree(h->part); cudaFree(h->ones);
     free(h->hpart);
     if (h->h0) { cusparseDestroySpMat(h->h0); cusparseDestroyDnVec(h->h0x); cusparseDestroyDnVec(h->h0y); }
     for (int k = 0; k < NMAT; ++k) if (h->mat[k]) { cusparseDestroySpMat(h->mat[k]); cusparseDestroyDnVec(h->vx[k]); cusparseDestroyDnVec(h->vy[k]); }

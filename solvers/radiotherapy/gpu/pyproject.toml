@@ -19,7 +19,7 @@ radopt-gpu-solve = "radopt_gpu.__main__:main"
 packages = ["radopt_gpu"]
 
 [tool.setuptools.package-data]
-radopt_gpu = ["native/loop.cu", "native/gram.cu", "native/dual_step.inc"]
+radopt_gpu = ["native/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

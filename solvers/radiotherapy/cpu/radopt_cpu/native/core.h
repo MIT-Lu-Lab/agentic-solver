@@ -100,7 +100,9 @@ static inline double pwq_prox(const pwq_t* f, i64 i, double v, double s, int* se
     if (x <= f->lo[i] || x >= f->hi[i]) *kink = 1;
     return fmin(fmax(x, f->lo[i]), f->hi[i]);
 }
-/* groups of rows, end to end: budgets {z <= cap, sum vol (z - t)_+ <= L} and max-type goals c max(0, max_i sg_i (r_i - b_i)) */
+/* groups of rows, end to end: budgets {z <= cap, sum vol (z - t)_+ <= L} max-type goals c max(0, max_i e_i),
+   e = sg (r - b), and spans (span.h) */
 typedef struct { i64 ng; const i64* ptr; const i64* idx; const double *vol, *t, *cap, *L; } bud_t;
 typedef struct { i64 ng; const i64* ptr; const i64* idx; const double *sg, *b, *c; } max_t_;
+typedef struct { i64 ng; const i64* ptr; const i64* idx; const double *sg, *b, *c, *least, *most; } span_t;
 #endif

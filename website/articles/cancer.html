@@ -19,13 +19,13 @@
 <h2>What is the solver?</h2>
 <div class="slab"><p class="big">We used a frontier AI model to build a GPU-based first-order method for radiation therapy planning.</p>
 <p>The method works on a smaller system that contains only the beam settings, and takes many quick steps.</p>
-<p>We implemented the method in Python and CUDA C++.</p></div>
+<p>We implemented the method in C++ and CUDA, with a Python interface.</p></div>
 </section>
 
 <section id="structure">
 <h2>Where does the speed come from?</h2>
 <p>Each instance is a convex quadratic program. It assigns a penalty when the dose at a point in the body misses its target. The solver chooses beam settings to minimize these penalties while respecting the dose limits.</p>
-<p>Of the {{top_unknowns}} unknowns in the largest instance, only {{top_core}} describe the beams. The rest track how far the dose is from a goal. Once we know the beam settings, we can compute those values directly.</p>
+<p>Of the {{top_unknowns}} unknowns in the largest instance, only {{top_core}} describe the beams. Almost all of the rest track how far the dose is from a goal. Once we know the beam settings, we can compute those values directly.</p>
 <figure>
 <div class="shrink">
 <div><h3>What a general solver sees</h3><svg viewBox="0 0 270 270" role="img" aria-label="A large square matrix with a thin gray diagonal line. A narrow blue border on the right and at the bottom.">
@@ -61,8 +61,8 @@
 <p>On the largest instance, {{top_rival}} was the fastest alternative at about {{top_best}}, compared with {{top_base}} for CuClarabel and {{top_ours}} for our solver. cuPDQPx, HPR-QP and PDHCG take many cheap steps. That works on small instances, but within an hour they solved only {{main.cupdqpx-gpu.solved}}, {{main.hpr-qp-gpu.solved}} and {{main.pdhcg-gpu.solved}} of the {{main.n}}.</p>
 <p>Even if we compare against the fastest alternative on each instance, our solver is {{main.best}} faster on average and at least {{main.best_min}} faster on every instance.</p>
 <h3 id="cpu">How fast is the CPU version?</h3>
-<p>The CPU version also solved all 142 instances. On 32 cores of AMD EPYC 7513 processors, it took {{cpu_gpu}} times as long as the GPU version on average.</p>
-<p>We compared it with four other CPU solvers on the same instances and the same kind of processor, also with 32 cores. On average, our solver was <strong>{{cpu.speedup}} faster</strong> than {{cpu.rival}}, the fastest of the four. Here are the times for the largest instance.</p>
+<p>The CPU version also solved all 142 instances. On an AMD EPYC 7513 processor with 32 cores, it took {{cpu_gpu}} times as long as the GPU version on average.</p>
+<p>We compared it with four other CPU solvers on the same instances and the same kind of processor. Every run had a whole processor to itself. On average, our solver was <strong>{{cpu.speedup}} faster</strong> than {{cpu.rival}}, the fastest of the four. Here are the times for the largest instance.</p>
 <div class="numbers">
 <div><span class="big">{{top_ours}}</span><p>our solver on one GPU</p></div>
 <div><span class="big">{{top_cpu}}</span><p>our solver on 32 CPU cores</p></div>
@@ -71,7 +71,7 @@
 <p>Only our solver finished all {{cpu.n}} instances within the time limit.</p>
 <figure>
 {{cores}}
-<figcaption>Figure 5. Geometric mean of the times on all {{cpu.n}} instances on CPUs, where an unsolved instance counts as one hour. All solvers used 32 cores of AMD EPYC 7513 processors.</figcaption>
+<figcaption>Figure 5. Geometric mean of the times on all {{cpu.n}} instances on CPUs, where an unsolved instance counts as one hour. All solvers used an AMD EPYC 7513 processor with 32 cores.</figcaption>
 </figure>
 </section>
 
@@ -90,10 +90,10 @@
 
 <section id="again">
 <h2>What if the inputs change?</h2>
-<p>When a planner adjusts a dose limit or gives one goal more weight, the solver can start from the previous beam settings. On 12 instances with small changes, this warm start was 2.0 to 3.2 times faster than starting from scratch.</p>
+<p>When a planner adjusts a dose limit or gives one goal more weight, the solver can start from the previous beam settings. On {{replan.n}} instances with small changes, this warm start was {{replan.min}} to {{replan.max}} faster than starting from scratch.</p>
 <figure>
 {{replan.pairs}}
-<figcaption>Figure 6. Time for a new solution after a change, on three of the 12 instances. We measured this on another machine with the same GPU model.</figcaption>
+<figcaption>Figure 6. Time for a new solution after a change, on three of the {{replan.n}} instances. Each time is the median over three changes.</figcaption>
 </figure>
 </section>
 
@@ -102,7 +102,7 @@
 <h3 id="benchmark">How representative is the benchmark?</h3>
 <p>RadOptLIB contains 142 instances from MSK’s treatment planning system. The solver receives the equations and numerical data for each instance. We developed the solver on this benchmark. All 142 instances ran with the same settings.</p>
 <h3 id="hardware">What hardware does it need?</h3>
-<p>The solver runs on a GPU or a CPU. We tested our GPU version and CuClarabel on an NVIDIA H100 with 80 GB of memory. Our solver used about 1 GB for the smallest instances and 40 GB for the largest. For the <a href="#cpu">comparison without a GPU</a>, all solvers used 32 cores of AMD EPYC 7513 processors.</p>
+<p>The solver runs on a GPU or a CPU. We tested our GPU version and CuClarabel on an NVIDIA H100 with 80 GB of memory. Our solver used about 1 GB for the smallest instances and 37 GB for the largest. For the <a href="#cpu">comparison without a GPU</a>, all solvers used an AMD EPYC 7513 processor with 32 cores.</p>
 <h3 id="runs">How did we measure solve time?</h3>
 <p>Our comparison with CuClarabel includes setup for both solvers and excludes reading the file. We ran our solver in three separate processes and report the median of nine solves and three setups, on the GPU and on the CPU.</p>
 <p>Every other solver ran once per instance, on the same GPU model or the same processor model, with the same tolerance of 1e-8 and a time limit of one hour.</p>
@@ -118,7 +118,7 @@
 <section id="times">
 <h2>All solve times</h2>
 {{times}}
-<p class="cap">Table 1. Times in seconds with setup. Decisions are the unknowns that are left. The last column was measured on 32 cores of AMD EPYC 7513 processors. The instances are from <a href="https://doi.org/10.7910/DVN/W38OB6">RadOptLIB 1.0</a> (CC BY 4.0).</p>
+<p class="cap">Table 1. Times in seconds with setup. Decisions are the unknowns that are left. The last column was measured on an AMD EPYC 7513 processor with 32 cores. The instances are from <a href="https://doi.org/10.7910/DVN/W38OB6">RadOptLIB 1.0</a> (CC BY 4.0).</p>
 {{others}}
 <p class="cap">Table 2. Times of the other solvers in seconds, as they report them. The limit was one hour.</p>
 </section>

@@ -113,25 +113,17 @@ class DeviceProblem(rio.Problem):
     asked for"""
 
     def __init__(self, Q, G, **fields):
-        self.on_device = dict(Q=Q, G=G)
-        self.lazy = {k: device.LazyCSR(M) for k, M in self.on_device.items()}
+        self.on_device, self.on_host = dict(Q=Q, G=G), {}
         for k, v in fields.items():
             setattr(self, k, v)
 
-    def _get(self, k):
-        return device.host(self.lazy[k]) if self.on_device is not None else self.lazy[k]
+    def _host(self, k):
+        if k not in self.on_host:
+            self.on_host[k] = self.on_device[k].get()
+        return self.on_host[k]
 
-    def _set(self, k, M):
-        self.to_host()
-        self.lazy = dict(self.lazy, **{k: M})
-
-    def to_host(self):
-        """an ordinary problem from here on"""
-        if self.on_device is not None:
-            self.lazy, self.on_device = {k: self._get(k) for k in 'QG'}, None
-
-    Q = property(lambda self: self._get('Q'), lambda self, M: self._set('Q', M))
-    G = property(lambda self: self._get('G'), lambda self, M: self._set('G', M))
+    Q = property(lambda self: self._host('Q'))
+    G = property(lambda self: self._host('G'))
 
     def __repr__(self):
         return 'DeviceProblem(%s: %d variables, %d rows)' % (self.name, len(self.q), len(self.h))
